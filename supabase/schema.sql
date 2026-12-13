@@ -193,5 +193,5 @@ create trigger on_new_booking after insert on public.bookings
 -- insert into public.notify_config (ntfy_topic) values ('DEIN-GEHEIMES-THEMA')
 --   on conflict (id) do update set ntfy_topic = excluded.ntfy_topic;
 
--- Danach deine eigene E-Mail als Inhaber eintragen (anpassen!):
--- insert into public.admins (email) values ('deine@email.de');
+-- Inhaber, der den Inhaber-Bereich nutzen darf
+insert into public.admins (email) values ('m1ximgrom@gmail.com') on conflict do nothing;

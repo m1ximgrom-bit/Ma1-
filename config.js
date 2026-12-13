@@ -2,7 +2,7 @@
 // Diese Werte sind öffentlich (Website-Schlüssel). Den service_role-Key NIE hier eintragen.
 window.CONFIG = {
   SUPABASE_URL: 'https://agyqdeclaoqpzzucjmje.supabase.co',
-  SUPABASE_ANON_KEY: 'HIER_ANON_KEY_EINTRAGEN',
+  SUPABASE_ANON_KEY: 'sb_publishable_Sf8LpeT2xn_2kcvwgQYmuA_mQdHPpMf',
   TIMEZONE: 'Europe/Berlin',
   BOOK_DAYS_AHEAD: 21,
 
