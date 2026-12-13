@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>78 cuts Barbershop · Termin online buchen</title>
+<meta name="description" content="78 cuts Barbershop: Haarschnitte, Fades und Bartpflege. Freie Termine online ansehen und direkt buchen.">
+<meta name="theme-color" content="#b0141f">
+<link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+<link rel="preload" href="assets/fonts/anton-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="assets/style.css">
+</head>
+<body>
+<nav><div class="wrap">
+  <a class="logo" href="#top">78 cuts</a>
+  <ul><li><a href="#leistungen">Leistungen</a></li><li><a href="#kontakt">Öffnungszeiten</a></li><li><a href="#kontakt">Kontakt</a></li></ul>
+  <a class="btn" href="#buchen">Termin buchen</a>
+</div></nav>
+
+<header class="hero" id="top"><div class="wrap">
+  <div>
+    <h1>Frischer Schnitt.<br>Fester Termin.</h1>
+    <p>Fades, klassische Schnitte und Bartpflege bei 78 cuts. Such dir online eine freie Uhrzeit aus und komm ohne Wartezeit vorbei.</p>
+    <div class="row"><a class="btn" href="#buchen">Jetzt Termin buchen</a><a class="btn ghost" href="#leistungen">Preise ansehen</a></div>
+  </div>
+  <svg viewBox="0 0 400 420" role="img" aria-label="Barber-Pole mit Schere und Rasiermesser">
+    <defs>
+      <clipPath id="tube"><rect x="150" y="70" width="100" height="280" rx="14"/></clipPath>
+      <pattern id="stripes" width="100" height="80" patternUnits="userSpaceOnUse" patternTransform="skewY(-30)">
+        <rect width="100" height="80" fill="#fff"/><rect y="0" width="100" height="20" fill="#b0141f"/><rect y="40" width="100" height="20" fill="#1f4fff"/>
+      </pattern>
+    </defs>
+    <circle cx="200" cy="210" r="190" fill="#8c0f18"/>
+    <g clip-path="url(#tube)"><rect class="pole" x="140" y="60" width="120" height="400" fill="url(#stripes)"/></g>
+    <rect x="150" y="70" width="100" height="280" rx="14" fill="none" stroke="#fff" stroke-width="6"/>
+    <rect x="132" y="40" width="136" height="34" rx="10" fill="#f2f2f2"/><circle cx="200" cy="30" r="18" fill="#f2f2f2"/>
+    <rect x="132" y="346" width="136" height="34" rx="10" fill="#f2f2f2"/>
+    <g transform="translate(300 120) rotate(25)" fill="none" stroke="#fff" stroke-width="7" stroke-linecap="round">
+      <circle cx="-14" cy="70" r="14"/><circle cx="14" cy="70" r="14"/><path d="M-8 58 L18 -40 M8 58 L-18 -40"/>
+    </g>
+    <g transform="translate(70 270) rotate(-30)">
+      <rect x="-12" y="-6" width="90" height="16" rx="6" fill="#121214"/><path d="M-12 -6 L-80 -6 Q-90 6 -80 16 L-12 16 Z" fill="#e8e8ec"/>
+    </g>
+  </svg>
+</div></header>
+
+<section id="leistungen"><div class="wrap">
+  <div class="head"><h2>Leistungen &amp; Preise</h2></div>
+  <div class="svc" id="svcList"></div>
+</div></section>
+
+<section id="buchen" class="alt"><div class="wrap">
+  <div class="head"><h2>Termin buchen</h2><span class="note">Nur freie Zeiten werden angezeigt</span></div>
+  <div class="book">
+    <div class="panel">
+      <p class="step">1. Leistung wählen</p>
+      <div class="svcsel" id="svcSel"></div>
+    </div>
+    <div class="panel">
+      <p class="step">2. Tag wählen</p>
+      <div class="chips" id="days"></div>
+      <p class="step" style="margin-top:20px">3. Uhrzeit wählen</p>
+      <div class="times" id="times"><p class="empty">Termine werden geladen …</p></div>
+      <form id="form" hidden>
+        <div class="sum" id="sum"></div>
+        <label class="f" for="nm">Name</label><input type="text" id="nm" required minlength="2" maxlength="80" autocomplete="name">
+        <label class="f" for="ph">Telefon</label><input type="tel" id="ph" required minlength="5" maxlength="40" autocomplete="tel">
+        <label class="f" for="nt">Anmerkung (optional)</label><input type="text" id="nt" maxlength="300" placeholder="z. B. Wunschschnitt">
+        <input class="hp" type="text" id="web" tabindex="-1" autocomplete="off" aria-hidden="true">
+        <label class="ck"><input type="checkbox" id="ok" required><span>Ich bin einverstanden, dass meine Angaben zur Terminvereinbarung gespeichert werden. Mehr in der <a href="datenschutz.html">Datenschutzerklärung</a>.</span></label>
+        <p><button class="btn" type="submit" style="width:100%;margin-top:8px">Verbindlich buchen</button></p>
+      </form>
+      <div class="msg" id="msg" role="status"></div>
+    </div>
+  </div>
+</div></section>
+
+<section id="kontakt"><div class="wrap">
+  <div class="info">
+    <div><h2 style="margin-bottom:20px">Öffnungszeiten</h2><div class="hours" id="hours"></div></div>
+    <div><h2 style="margin-bottom:20px">So findest du uns</h2>
+      <p><b>78 cuts Barbershop</b><br>Musterstraße 78<br>12345 Musterstadt</p>
+      <p>Telefon: <a href="tel:+49123456789">0123 456789</a><br>Instagram: <a href="https://www.instagram.com/78cuts/" rel="noopener">@78cuts</a></p>
+    </div>
+  </div>
+</div></section>
+
+<footer><div class="wrap"><span>© <span id="yr"></span> 78 cuts Barbershop</span><span class="links"><a href="impressum.html">Impressum</a><a href="datenschutz.html">Datenschutz</a><a href="admin.html">Inhaber</a></span></div></footer>
+
+<script src="config.js"></script>
+<script src="assets/vendor/supabase.js"></script>
+<script src="assets/common.js"></script>
+<script src="assets/app.js"></script>
+</body>
+</html>

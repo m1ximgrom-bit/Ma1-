@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>78 cuts · Inhaber-Bereich</title>
+<link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="assets/style.css">
+</head>
+<body>
+<nav><div class="wrap">
+  <a class="logo" href="index.html">78 cuts</a>
+  <button class="btn ghost" id="logout" hidden style="margin-left:auto">Abmelden</button>
+</div></nav>
+
+<section id="loginView" hidden><div class="wrap login">
+  <h2 style="margin-bottom:20px">Inhaber-Login</h2>
+  <form id="loginForm" class="panel">
+    <label class="f" for="em">E-Mail</label><input type="email" id="em" required autocomplete="username">
+    <label class="f" for="pw">Passwort</label><input type="password" id="pw" required autocomplete="current-password">
+    <p><button class="btn" type="submit" style="width:100%;margin-top:8px">Anmelden</button></p>
+    <div class="msg" id="lMsg" role="status"></div>
+  </form>
+</div></section>
+
+<section id="ownView" hidden><div class="wrap">
+  <div class="head"><h2>Inhaber-Bereich</h2><span class="note">Hier legst du fest, wann Kunden buchen können</span></div>
+  <div class="own">
+    <div class="panel">
+      <p class="step">Freie Zeiten anlegen</p>
+      <label class="f" for="oDate">Tag</label><input type="date" id="oDate">
+      <div class="grid2"><div><label class="f" for="oFrom">Von</label><input type="time" id="oFrom" value="10:00"></div><div><label class="f" for="oTo">Bis</label><input type="time" id="oTo" value="18:00"></div></div>
+      <label class="f" for="oStep">Abstand</label>
+      <select id="oStep"><option value="30" selected>alle 30 Minuten</option><option value="45">alle 45 Minuten</option><option value="60">jede Stunde</option></select>
+      <label class="f" for="oRepeat">Wiederholen</label>
+      <select id="oRepeat"><option value="1" selected>nur diesen Tag</option><option value="7">auch die nächsten 6 Tage</option><option value="w4">gleicher Wochentag, 4 Wochen</option></select>
+      <p><button class="btn" id="oAdd" style="width:100%;margin-top:14px">Zeiten hinzufügen</button></p>
+      <label class="f" for="oOne">Oder einzelne Uhrzeit</label>
+      <div class="grid2"><input type="time" id="oOne"><button class="btn ghost" id="oAddOne">Hinzufügen</button></div>
+      <div class="msg" id="oMsg" role="status"></div>
+      <p class="step" style="margin-top:24px">Zeiten am gewählten Tag</p>
+      <div class="slots" id="oSlots"></div>
+    </div>
+    <div class="panel">
+      <p class="step">Kommende Buchungen</p>
+      <div id="oBookings"><p class="empty">Wird geladen …</p></div>
+    </div>
+  </div>
+</div></section>
+
+<section id="setup" hidden><div class="wrap"><p class="empty">Die Datenbank ist noch nicht verbunden. Trage in config.js die Supabase-Daten ein.</p></div></section>
+
+<script src="config.js"></script>
+<script src="assets/vendor/supabase.js"></script>
+<script src="assets/common.js"></script>
+<script src="assets/admin.js"></script>
+</body>
+</html>

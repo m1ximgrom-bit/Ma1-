@@ -1,0 +1,95 @@
+// Inhaber-Bereich: Login, Zeiten anlegen und entfernen, Buchungen sehen
+(function () {
+  const { $, esc, pad } = U;
+  if (!U.configured()) { $('setup').hidden = false; return; }
+  const sb = U.client();
+  let slots = [];
+
+  async function start() {
+    const { data: { session } } = await sb.auth.getSession();
+    $('loginView').hidden = !!session;
+    $('ownView').hidden = !session;
+    $('logout').hidden = !session;
+    if (session) { $('oDate').value = $('oDate').value || U.dayKey(new Date()); load(); }
+  }
+
+  $('loginForm').addEventListener('submit', async e => {
+    e.preventDefault();
+    const { error } = await sb.auth.signInWithPassword({ email: $('em').value.trim(), password: $('pw').value });
+    if (error) return U.show($('lMsg'), false, 'Anmeldung fehlgeschlagen. Prüfe E-Mail und Passwort.');
+    start();
+  });
+  $('logout').addEventListener('click', async () => { await sb.auth.signOut(); start(); });
+
+  async function load() {
+    const from = U.toInstant(U.dayKey(new Date()), '00:00').toISOString();
+    const [s, b] = await Promise.all([
+      sb.from('slots').select('id,starts_at,booked').gte('starts_at', from).order('starts_at'),
+      sb.from('bookings').select('id,slot_id,service,name,phone,note,slots(starts_at)')
+    ]);
+    if (s.error || b.error) return U.show($('oMsg'), false, 'Laden fehlgeschlagen. Ist deine E-Mail als Inhaber eingetragen?');
+    slots = s.data.map(r => { const d = new Date(r.starts_at); return { ...r, day: U.dayKey(d), time: U.timeStr(d) }; });
+    renderSlots();
+    const list = b.data.filter(x => x.slots && new Date(x.slots.starts_at) >= new Date(from))
+      .sort((x, y) => x.slots.starts_at.localeCompare(y.slots.starts_at));
+    $('oBookings').innerHTML = list.length ? list.map(x => {
+      const d = new Date(x.slots.starts_at);
+      return `<div class="bk"><div><b>${esc(U.dayLabel(U.dayKey(d), { weekday: 'short', day: 'numeric', month: 'short' }))}, ${esc(U.timeStr(d))} Uhr · ${esc(x.service)}</b>${esc(x.name)} · <a href="tel:${esc(x.phone.replace(/[^\d+]/g, ''))}">${esc(x.phone)}</a>${x.note ? ' · ' + esc(x.note) : ''}</div><button type="button" data-cancel="${esc(x.id)}" data-slot="${esc(x.slot_id)}">Stornieren</button></div>`;
+    }).join('') : '<p class="empty">Noch keine kommenden Buchungen.</p>';
+  }
+
+  function renderSlots() {
+    const d = $('oDate').value;
+    const list = slots.filter(s => s.day === d);
+    $('oSlots').innerHTML = list.length ? list.map(s => `<div class="slot"><b>${esc(s.time)}</b><span class="st ${s.booked ? 'b' : ''}">${s.booked ? 'gebucht' : 'frei'}</span>${s.booked ? '' : `<button type="button" data-del="${esc(s.id)}">Entfernen</button>`}</div>`).join('')
+      : '<p class="empty">Für diesen Tag sind noch keine Zeiten angelegt.</p>';
+  }
+  $('oDate').addEventListener('change', renderSlots);
+
+  function targetDays() {
+    const d = $('oDate').value, r = $('oRepeat').value;
+    const [y, m, dd] = d.split('-').map(Number);
+    const step = r === 'w4' ? 7 : 1, n = r === 'w4' ? 4 : +r, out = [];
+    for (let i = 0; i < n; i++) { const x = new Date(Date.UTC(y, m - 1, dd + i * step)); out.push(`${x.getUTCFullYear()}-${pad(x.getUTCMonth() + 1)}-${pad(x.getUTCDate())}`); }
+    return out;
+  }
+  async function addTimes(times, days) {
+    if (!$('oDate').value) return U.show($('oMsg'), false, 'Bitte wähle einen Tag.');
+    const rows = [];
+    for (const day of days) for (const t of times) {
+      const at = U.toInstant(day, t);
+      if (at > new Date()) rows.push({ starts_at: at.toISOString() });
+    }
+    if (!rows.length) return U.show($('oMsg'), false, 'Diese Zeiten liegen in der Vergangenheit.');
+    const { data, error } = await sb.from('slots').upsert(rows, { onConflict: 'starts_at', ignoreDuplicates: true }).select('id');
+    if (error) return U.show($('oMsg'), false, 'Speichern fehlgeschlagen.');
+    U.show($('oMsg'), true, data.length ? `${data.length} Zeit${data.length > 1 ? 'en' : ''} hinzugefügt.` : 'Diese Zeiten gibt es schon.');
+    load();
+  }
+  $('oAdd').addEventListener('click', () => {
+    const [fh, fm] = $('oFrom').value.split(':').map(Number), [th, tm] = $('oTo').value.split(':').map(Number), st = +$('oStep').value;
+    const out = [];
+    for (let m = fh * 60 + fm; m + st <= th * 60 + tm; m += st) out.push(pad(Math.floor(m / 60)) + ':' + pad(m % 60));
+    if (!out.length) return U.show($('oMsg'), false, 'Bitte prüfe Von und Bis.');
+    addTimes(out, targetDays());
+  });
+  $('oAddOne').addEventListener('click', () => { if ($('oOne').value) addTimes([$('oOne').value], [$('oDate').value]); });
+
+  $('oSlots').addEventListener('click', async e => {
+    const b = e.target.closest('[data-del]'); if (!b) return;
+    const { error } = await sb.from('slots').delete().eq('id', b.dataset.del).eq('booked', false);
+    if (error) U.show($('oMsg'), false, 'Entfernen hat nicht geklappt.');
+    load();
+  });
+  $('oBookings').addEventListener('click', async e => {
+    const b = e.target.closest('[data-cancel]'); if (!b) return;
+    if (b.dataset.sure !== '1') { b.dataset.sure = '1'; b.textContent = 'Wirklich stornieren?'; return; }
+    const r1 = await sb.from('bookings').delete().eq('id', b.dataset.cancel);
+    const r2 = r1.error ? r1 : await sb.from('slots').update({ booked: false }).eq('id', b.dataset.slot);
+    if (r2.error) U.show($('oMsg'), false, 'Stornieren hat nicht geklappt.');
+    load();
+  });
+
+  start();
+  setInterval(() => { if (!$('ownView').hidden) load(); }, 60000);
+})();
