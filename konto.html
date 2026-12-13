@@ -6,7 +6,7 @@
 <meta name="robots" content="noindex">
 <title>78 cuts · Meine Stempelkarte</title>
 <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="assets/style.css?v=20261213f">
+<link rel="stylesheet" href="assets/style.css?v=20261213g">
 </head>
 <body>
 <nav><div class="wrap">
@@ -17,12 +17,19 @@
 
 <section id="loginView" hidden><div class="wrap login">
   <h2 style="margin-bottom:12px">Deine Stempelkarte</h2>
-  <p class="lead">Melde dich mit deiner E-Mail an. Für jeden Besuch gibt es einen Stempel, der <b id="rewardTxt"></b>.</p>
+  <p class="lead">Melde dich mit E-Mail und Passwort an. Für jeden Besuch gibt es einen Stempel, der <b id="rewardTxt"></b>.</p>
   <form id="loginForm" class="panel">
     <label class="f" for="em">E-Mail</label><input type="email" id="em" required autocomplete="email">
-    <p><button class="btn" type="submit" style="width:100%;margin-top:8px">Anmelde-Link schicken</button></p>
-    <p class="note">Kein Passwort nötig: Wir schicken dir einen Link, mit dem du dich anmeldest.</p>
+    <label class="f" for="pw">Passwort (mindestens 6 Zeichen)</label><input type="password" id="pw" required minlength="6" autocomplete="current-password">
+    <p><button class="btn" type="submit" data-mode="in" style="width:100%;margin-top:8px">Anmelden</button></p>
+    <p><button class="btn ghost" type="submit" data-mode="up" style="width:100%">Neues Konto erstellen</button></p>
+    <p class="note"><a href="#" id="forgot">Passwort vergessen?</a></p>
     <div class="msg" id="lMsg" role="status"></div>
+  </form>
+  <form id="newPwForm" class="panel" hidden>
+    <label class="f" for="npw">Neues Passwort (mindestens 6 Zeichen)</label><input type="password" id="npw" required minlength="6" autocomplete="new-password">
+    <p><button class="btn" type="submit" style="width:100%;margin-top:8px">Passwort speichern</button></p>
+    <div class="msg" id="npMsg" role="status"></div>
   </form>
 </div></section>
 
@@ -50,9 +57,9 @@
   </div>
 </div></section>
 
-<script src="config.js?v=20261213f"></script>
+<script src="config.js?v=20261213g"></script>
 <script src="assets/vendor/supabase.js"></script>
-<script src="assets/common.js?v=20261213f"></script>
-<script src="assets/konto.js?v=20261213f"></script>
+<script src="assets/common.js?v=20261213g"></script>
+<script src="assets/konto.js?v=20261213g"></script>
 </body>
 </html>

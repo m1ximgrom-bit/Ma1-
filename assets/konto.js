@@ -1,4 +1,4 @@
-// Kundenkonto: Anmeldung per E-Mail-Link, Stempelkarte, eigene Termine
+// Kundenkonto: Anmeldung mit E-Mail + Passwort, Stempelkarte, eigene Termine
 (function () {
   const C = window.CONFIG, { $, esc } = U;
   const need = C.STAMPS_NEEDED;
@@ -31,6 +31,7 @@
 
   async function start() {
     const { data: { session } } = await sb.auth.getSession();
+    if (!$('newPwForm').hidden) return; // gerade neues Passwort setzen
     $('loginView').hidden = !!session;
     $('cardView').hidden = !session;
     $('logout').hidden = !session;
@@ -39,13 +40,42 @@
 
   $('loginForm').addEventListener('submit', async e => {
     e.preventDefault();
-    const btn = e.target.querySelector('button'); btn.disabled = true;
-    const { error } = await sb.auth.signInWithOtp({ email: $('em').value.trim(), options: { emailRedirectTo: location.origin + location.pathname } });
-    btn.disabled = false;
-    U.show($('lMsg'), !error, error ? 'Das hat nicht geklappt. Bitte versuch es in ein paar Minuten noch einmal.' : 'Check dein E-Mail-Postfach und tippe auf den Link.');
+    const mode = (e.submitter && e.submitter.dataset.mode) || 'in';
+    const email = $('em').value.trim(), password = $('pw').value;
+    const btns = e.target.querySelectorAll('button'); btns.forEach(b => { b.disabled = true; });
+    let msg = null, ok = false;
+    if (mode === 'up') {
+      const { data, error } = await sb.auth.signUp({ email, password });
+      if (error) msg = /registered|exists/i.test(error.message) ? 'Mit dieser E-Mail gibt es schon ein Konto. Tippe auf „Anmelden“.' : /password/i.test(error.message) ? 'Das Passwort braucht mindestens 6 Zeichen.' : 'Konto erstellen hat nicht geklappt. Bitte prüfe deine E-Mail-Adresse.';
+      else if (!data.session) msg = (data.user && data.user.identities && !data.user.identities.length) ? 'Mit dieser E-Mail gibt es schon ein Konto. Tippe auf „Anmelden“.' : 'Fast geschafft: Bitte bestätige noch den Link in deinem E-Mail-Postfach.';
+      else ok = true;
+    } else {
+      const { error } = await sb.auth.signInWithPassword({ email, password });
+      if (error) msg = /confirm/i.test(error.message) ? 'Bitte bestätige zuerst den Link in deinem E-Mail-Postfach.' : 'E-Mail oder Passwort stimmt nicht. Noch kein Konto? Tippe auf „Neues Konto erstellen“.';
+      else ok = true;
+    }
+    btns.forEach(b => { b.disabled = false; });
+    if (msg) U.show($('lMsg'), false, msg);
+    if (ok) start();
+  });
+  $('forgot').addEventListener('click', async e => {
+    e.preventDefault();
+    const email = $('em').value.trim();
+    if (!email) return U.show($('lMsg'), false, 'Gib zuerst oben deine E-Mail ein und tippe dann noch mal auf „Passwort vergessen?“.');
+    const { error } = await sb.auth.resetPasswordForEmail(email, { redirectTo: location.origin + location.pathname });
+    U.show($('lMsg'), !error, error ? 'Gerade können keine E-Mails verschickt werden. Bitte versuch es später noch mal oder melde dich beim Barber.' : 'Wir haben dir einen Link geschickt. Damit kannst du ein neues Passwort setzen.');
+  });
+  $('newPwForm').addEventListener('submit', async e => {
+    e.preventDefault();
+    const { error } = await sb.auth.updateUser({ password: $('npw').value });
+    U.show($('npMsg'), !error, error ? 'Speichern hat nicht geklappt.' : 'Neues Passwort gespeichert.');
+    if (!error) setTimeout(() => { $('newPwForm').hidden = true; start(); }, 1200);
   });
   $('logout').addEventListener('click', async () => { await sb.auth.signOut(); start(); });
-  sb.auth.onAuthStateChange((ev) => { if (ev === 'SIGNED_IN') start(); });
+  sb.auth.onAuthStateChange((ev) => {
+    if (ev === 'PASSWORD_RECOVERY') { $('loginView').hidden = false; $('loginForm').hidden = true; $('newPwForm').hidden = false; $('cardView').hidden = true; return; }
+    if (ev === 'SIGNED_IN' && $('newPwForm').hidden) start();
+  });
 
   async function load(user) {
     $('who').textContent = 'Angemeldet als ' + user.email;
