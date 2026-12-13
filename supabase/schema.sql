@@ -377,3 +377,30 @@ end;
 $$;
 revoke all on function public.admin_customers() from public, anon;
 grant execute on function public.admin_customers() to authenticated;
+
+-- ============ Ohne Konto gebuchte Termine dem Konto zuordnen (per Telefonnummer) ============
+create or replace function public.phone_key(p text) returns text
+language sql immutable as $$
+  select case
+    when d like '0049%' then '0' || substr(d, 5)
+    when d like '49%' and length(d) > 10 then '0' || substr(d, 3)
+    else d end
+  from (select regexp_replace(coalesce(p, ''), '\D', '', 'g') as d) x;
+$$;
+create or replace function public.claim_my_bookings() returns int
+language plpgsql security definer set search_path = public as $$
+declare
+  v_key text;
+  v_n int;
+begin
+  if auth.uid() is null then return 0; end if;
+  select public.phone_key(phone) into v_key from profiles where user_id = auth.uid();
+  if v_key is null or length(v_key) < 6 then return 0; end if;
+  update bookings set user_id = auth.uid()
+    where user_id is null and group_pos = 1 and public.phone_key(phone) = v_key;
+  get diagnostics v_n = row_count;
+  return v_n;
+end;
+$$;
+revoke all on function public.claim_my_bookings() from public, anon;
+grant execute on function public.claim_my_bookings() to authenticated;

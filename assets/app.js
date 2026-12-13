@@ -164,6 +164,7 @@
   sb.auth.getSession().then(async ({ data: { session } }) => {
     if (!session) return;
     $('navLogin').textContent = 'Mein Konto';
+    await sb.rpc('claim_my_bookings');
     sb.from('bookings').select('slot_id,service,group_size,moved_from,slots(starts_at)').eq('user_id', session.user.id).then(({ data }) => {
       if (!data) return;
       mineAccount = data.filter(b => b.slots).map(b => ({ id: b.slot_id, at: new Date(b.slots.starts_at).toISOString(), service: b.service + (b.group_size > 1 ? ` für ${b.group_size} Personen` : ''), moved: b.moved_from }));

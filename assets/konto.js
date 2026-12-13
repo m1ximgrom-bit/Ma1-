@@ -79,6 +79,7 @@
 
   async function load(user) {
     $('who').textContent = 'Angemeldet als ' + user.email;
+    await sb.rpc('claim_my_bookings'); // ohne Konto gebuchte Termine (gleiche Telefonnummer) übernehmen
     const [st, rw, pr, bk] = await Promise.all([
       sb.from('stamps').select('id', { count: 'exact', head: true }).eq('user_id', user.id),
       sb.from('rewards').select('id', { count: 'exact', head: true }).eq('user_id', user.id),
@@ -107,7 +108,10 @@
   $('saveP').addEventListener('click', async () => {
     const { data: { user } } = await sb.auth.getUser(); if (!user) return;
     const { error } = await sb.from('profiles').upsert({ user_id: user.id, name: $('pn').value.trim(), phone: $('pp').value.trim() });
-    U.show($('pMsg'), !error, error ? 'Speichern fehlgeschlagen.' : 'Gespeichert. Beim Buchen wird das jetzt automatisch ausgefüllt.');
+    if (error) return U.show($('pMsg'), false, 'Speichern fehlgeschlagen.');
+    const { data: n } = await sb.rpc('claim_my_bookings');
+    await load(user);
+    U.show($('pMsg'), true, n > 0 ? `Gespeichert. ${n} Termin${n > 1 ? 'e' : ''}, die du ohne Konto gebucht hast, ${n > 1 ? 'sind' : 'ist'} jetzt in deinem Konto.` : 'Gespeichert. Beim Buchen wird das jetzt automatisch ausgefüllt.');
   });
 
   start();
