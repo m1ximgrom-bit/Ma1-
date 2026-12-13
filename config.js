@@ -1,7 +1,7 @@
 // Einstellungen für die 78 cuts Website.
 // Diese Werte sind öffentlich (Website-Schlüssel). Den service_role-Key NIE hier eintragen.
 window.CONFIG = {
-  SUPABASE_URL: 'HIER_PROJECT_URL_EINTRAGEN',
+  SUPABASE_URL: 'https://agyqdeclaoqpzzucjmje.supabase.co',
   SUPABASE_ANON_KEY: 'HIER_ANON_KEY_EINTRAGEN',
   TIMEZONE: 'Europe/Berlin',
   BOOK_DAYS_AHEAD: 21,
