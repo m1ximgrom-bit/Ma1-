@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>78 cuts Barbershop · Termin online buchen</title>
-<meta name="description" content="78 cuts Barbershop: Haarschnitte, Fades und Bartpflege. Freie Termine online ansehen und direkt buchen.">
+<meta name="description" content="78 cuts Barbershop in Bremerhaven: Haarschnitte, Fades und Bartpflege. Freie Termine online ansehen und direkt buchen.">
 <meta name="theme-color" content="#0b0b0c">
 <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
 <link rel="preload" href="assets/fonts/playfair-display-latin-600-normal.woff2" as="font" type="font/woff2" crossorigin>
@@ -13,7 +13,7 @@
 <body>
 <nav><div class="wrap">
   <a class="logo" href="#top">78 cuts</a>
-  <ul><li><a href="#leistungen">Leistungen</a></li><li><a href="#ueber">Unsere Arbeit</a></li><li><a href="#faq">Fragen</a></li><li><a href="#kontakt">Kontakt</a></li></ul>
+  <ul><li><a href="#leistungen">Leistungen</a></li><li><a href="#ueber">Unsere Arbeit</a></li><li><a href="#faq">Fragen</a></li><li><a href="#kontakt">Kontakt</a></li><li><a href="konto.html">Stempelkarte</a></li></ul>
   <a class="btn" href="#buchen">Termin buchen</a>
 </div></nav>
 
@@ -52,11 +52,11 @@
 </div></section>
 
 <section id="ueber" class="dark"><div class="wrap about">
-  <div>
-    <h2>Dein Barber in Musterstadt</h2>
-    <p>Bei 78 cuts nehmen wir uns Zeit für jeden Schnitt. Ob sauberer Skin Fade, klassischer Herrenschnitt oder gepflegter Bart: Du bekommst eine ehrliche Beratung und ein Ergebnis, mit dem du dich wohlfühlst.</p>
-    <ul class="facts"><li><b>Online buchen</b>in unter einer Minute</li><li><b>Keine Wartezeit</b>dein Platz ist reserviert</li><li><b>Kartenzahlung</b>oder bar</li></ul>
-    <p class="note">Text und Angaben sind Platzhalter</p>
+  <div class="loyal">
+    <h2>Sammle Stempel.<br><em>Der 10. Schnitt geht auf uns.</em></h2>
+    <p>Leg dir kostenlos ein Konto an und buche deine Termine darüber. Nach jedem Besuch bekommst du einen Stempel. Nach neun Stempeln ist dein nächster Haarschnitt gratis.</p>
+    <div class="stamps mini" aria-hidden="true"><span class="st on">✂</span><span class="st on">✂</span><span class="st on">✂</span><span class="st on">✂</span><span class="st">5</span><span class="st">6</span><span class="st">7</span><span class="st">8</span><span class="st">9</span><span class="st gift">Gratis</span></div>
+    <div class="row"><a class="btn" href="konto.html">Zur Stempelkarte</a><a class="btn ghost" href="#buchen">Termin buchen</a></div>
   </div>
   <div class="work">
     <h2>Unsere Arbeit</h2>
@@ -82,6 +82,7 @@
       <p class="step" style="margin-top:20px">3. Uhrzeit wählen</p>
       <div class="times" id="times"><p class="empty">Termine werden geladen …</p></div>
       <form id="form" hidden>
+        <p class="note" id="stampHint"><a href="konto.html">Melde dich an</a>, um bei jedem Besuch einen Stempel zu sammeln. Der 10. Haarschnitt ist gratis.</p>
         <div class="sum" id="sum"></div>
         <label class="f" for="nm">Name</label><input type="text" id="nm" required minlength="2" maxlength="80" autocomplete="name">
         <label class="f" for="ph">Telefon</label><input type="tel" id="ph" required minlength="5" maxlength="40" autocomplete="tel">
@@ -110,9 +111,9 @@
   <div class="info">
     <div><h2 style="margin-bottom:20px">Öffnungszeiten</h2><div class="hours" id="hours"></div></div>
     <div><h2 style="margin-bottom:20px">So findest du uns</h2>
-      <p><b>78 cuts Barbershop</b><br>Musterstraße 78<br>12345 Musterstadt</p>
+      <p><b>78 cuts Barbershop</b><br>Musterstraße 78<br>Bremerhaven</p>
       <p>Telefon: <a href="tel:+49123456789">0123 456789</a><br>Instagram: <a href="https://www.instagram.com/78cuts/" rel="noopener">@78cuts</a></p>
-      <div class="row"><a class="btn" href="https://www.google.com/maps/search/?api=1&amp;query=Musterstra%C3%9Fe+78+12345+Musterstadt" rel="noopener">Route planen</a><a class="btn ghost" href="tel:+49123456789">Anrufen</a></div>
+      <div class="row"><a class="btn" href="https://www.google.com/maps/search/?api=1&amp;query=Musterstra%C3%9Fe+78+Bremerhaven" rel="noopener">Route planen</a><a class="btn ghost" href="tel:+49123456789">Anrufen</a></div>
       <p class="note">Adresse und Telefon sind Platzhalter</p>
     </div>
   </div>
@@ -120,7 +121,7 @@
 
 <a class="btn fab" href="#buchen">Termin buchen</a>
 
-<footer><div class="wrap"><span>© <span id="yr"></span> 78 cuts Barbershop</span><span class="links"><a href="impressum.html">Impressum</a><a href="datenschutz.html">Datenschutz</a><a href="admin.html">Inhaber</a></span></div></footer>
+<footer><div class="wrap"><span>© <span id="yr"></span> 78 cuts Barbershop</span><span class="links"><a href="konto.html">Stempelkarte</a><a href="impressum.html">Impressum</a><a href="datenschutz.html">Datenschutz</a><a href="admin.html">Inhaber</a></span></div></footer>
 
 <script src="config.js"></script>
 <script src="assets/vendor/supabase.js"></script>

@@ -73,5 +73,79 @@ $$;
 revoke all on function public.book_slot(uuid, text, text, text, text) from public;
 grant execute on function public.book_slot(uuid, text, text, text, text) to anon, authenticated;
 
+-- ============ Kundenkonten und Stempelkarte ============
+
+alter table public.bookings add column if not exists user_id uuid references auth.users(id) on delete set null;
+alter table public.bookings add column if not exists done boolean not null default false;
+
+-- Kundenprofil (Name, Telefon), gehört dem Kunden selbst
+create table if not exists public.profiles (
+  user_id uuid primary key references auth.users(id) on delete cascade,
+  name text,
+  phone text
+);
+
+-- Ein Stempel pro erledigter Buchung
+create table if not exists public.stamps (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references auth.users(id) on delete cascade,
+  booking_id uuid unique references public.bookings(id) on delete set null,
+  created_at timestamptz not null default now()
+);
+
+-- Eingelöste Prämien
+create table if not exists public.rewards (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references auth.users(id) on delete cascade,
+  created_at timestamptz not null default now()
+);
+
+alter table public.profiles enable row level security;
+alter table public.stamps   enable row level security;
+alter table public.rewards  enable row level security;
+
+drop policy if exists "eigenes profil" on public.profiles;
+create policy "eigenes profil" on public.profiles for all to authenticated
+  using (user_id = auth.uid() or public.is_admin()) with check (user_id = auth.uid());
+
+drop policy if exists "eigene stempel lesen" on public.stamps;
+create policy "eigene stempel lesen" on public.stamps for select to authenticated
+  using (user_id = auth.uid() or public.is_admin());
+drop policy if exists "stempel vergeben" on public.stamps;
+create policy "stempel vergeben" on public.stamps for all to authenticated
+  using (public.is_admin()) with check (public.is_admin());
+
+drop policy if exists "eigene praemien lesen" on public.rewards;
+create policy "eigene praemien lesen" on public.rewards for select to authenticated
+  using (user_id = auth.uid() or public.is_admin());
+drop policy if exists "praemien einloesen" on public.rewards;
+create policy "praemien einloesen" on public.rewards for all to authenticated
+  using (public.is_admin()) with check (public.is_admin());
+
+-- Kunden sehen ihre eigenen Buchungen
+drop policy if exists "eigene buchungen" on public.bookings;
+create policy "eigene buchungen" on public.bookings for select to authenticated
+  using (user_id = auth.uid());
+
+-- Buchen merkt sich jetzt auch das Kundenkonto, falls eingeloggt
+create or replace function public.book_slot(
+  p_slot uuid, p_service text, p_name text, p_phone text, p_note text default ''
+) returns void
+language plpgsql security definer set search_path = public as $$
+begin
+  if length(trim(coalesce(p_name, ''))) < 2 or length(trim(coalesce(p_phone, ''))) < 5 then
+    raise exception 'invalid';
+  end if;
+  update slots set booked = true
+    where id = p_slot and not booked and starts_at > now();
+  if not found then
+    raise exception 'taken';
+  end if;
+  insert into bookings (slot_id, service, name, phone, note, user_id)
+    values (p_slot, left(trim(p_service), 80), left(trim(p_name), 80),
+            left(trim(p_phone), 40), left(trim(coalesce(p_note, '')), 300), auth.uid());
+end;
+$$;
+
 -- Danach deine eigene E-Mail als Inhaber eintragen (anpassen!):
 -- insert into public.admins (email) values ('deine@email.de');

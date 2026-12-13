@@ -3,7 +3,7 @@
   const { $, esc, pad } = U;
   if (!U.configured()) { $('setup').hidden = false; return; }
   const sb = U.client();
-  let slots = [];
+  let slots = [], stampCount = {};
 
   async function start() {
     const { data: { session } } = await sb.auth.getSession();
@@ -23,10 +23,15 @@
 
   async function load() {
     const from = U.toInstant(U.dayKey(new Date()), '00:00').toISOString();
-    const [s, b] = await Promise.all([
+    const [s, b, st, rw] = await Promise.all([
       sb.from('slots').select('id,starts_at,booked').gte('starts_at', from).order('starts_at'),
-      sb.from('bookings').select('id,slot_id,service,name,phone,note,slots(starts_at)')
+      sb.from('bookings').select('id,slot_id,service,name,phone,note,user_id,done,slots(starts_at)'),
+      sb.from('stamps').select('user_id'),
+      sb.from('rewards').select('user_id')
     ]);
+    stampCount = {};
+    (st.data || []).forEach(x => { stampCount[x.user_id] = (stampCount[x.user_id] || 0) + 1; });
+    (rw.data || []).forEach(x => { stampCount[x.user_id] = (stampCount[x.user_id] || 0) - window.CONFIG.STAMPS_NEEDED; });
     if (s.error || b.error) return U.show($('oMsg'), false, 'Laden fehlgeschlagen. Ist deine E-Mail als Inhaber eingetragen?');
     slots = s.data.map(r => { const d = new Date(r.starts_at); return { ...r, day: U.dayKey(d), time: U.timeStr(d) }; });
     renderSlots();
@@ -34,7 +39,14 @@
       .sort((x, y) => x.slots.starts_at.localeCompare(y.slots.starts_at));
     $('oBookings').innerHTML = list.length ? list.map(x => {
       const d = new Date(x.slots.starts_at);
-      return `<div class="bk"><div><b>${esc(U.dayLabel(U.dayKey(d), { weekday: 'short', day: 'numeric', month: 'short' }))}, ${esc(U.timeStr(d))} Uhr · ${esc(x.service)}</b>${esc(x.name)} · <a href="tel:${esc(x.phone.replace(/[^\d+]/g, ''))}">${esc(x.phone)}</a>${x.note ? ' · ' + esc(x.note) : ''}</div><button type="button" data-cancel="${esc(x.id)}" data-slot="${esc(x.slot_id)}">Stornieren</button></div>`;
+      const need = window.CONFIG.STAMPS_NEEDED, cur = x.user_id ? Math.max(0, stampCount[x.user_id] || 0) : null;
+      const card = x.user_id ? `<span class="badge">Stempel ${Math.min(cur, need)}/${need}</span>` : '';
+      const acts = [
+        x.done ? '<span class="badge">erledigt</span>' : `<button type="button" data-done="${esc(x.id)}" data-user="${esc(x.user_id || '')}">Erledigt${x.user_id ? ' + Stempel' : ''}</button>`,
+        x.user_id && cur >= need ? `<button type="button" data-reward="${esc(x.user_id)}">Gratis-Schnitt einlösen</button>` : '',
+        x.done ? '' : `<button type="button" data-cancel="${esc(x.id)}" data-slot="${esc(x.slot_id)}">Stornieren</button>`
+      ].join('');
+      return `<div class="bk"><div><b>${esc(U.dayLabel(U.dayKey(d), { weekday: 'short', day: 'numeric', month: 'short' }))}, ${esc(U.timeStr(d))} Uhr · ${esc(x.service)}</b>${esc(x.name)}${card} · <a href="tel:${esc(x.phone.replace(/[^\d+]/g, ''))}">${esc(x.phone)}</a>${x.note ? ' · ' + esc(x.note) : ''}</div><div class="acts">${acts}</div></div>`;
     }).join('') : '<p class="empty">Noch keine kommenden Buchungen.</p>';
   }
 
@@ -82,6 +94,21 @@
     load();
   });
   $('oBookings').addEventListener('click', async e => {
+    const dn = e.target.closest('[data-done]');
+    if (dn) {
+      dn.disabled = true;
+      const r1 = await sb.from('bookings').update({ done: true }).eq('id', dn.dataset.done);
+      const r2 = !r1.error && dn.dataset.user ? await sb.from('stamps').insert({ user_id: dn.dataset.user, booking_id: dn.dataset.done }) : r1;
+      if (r2.error) U.show($('oMsg'), false, 'Das hat nicht geklappt.');
+      return load();
+    }
+    const rw = e.target.closest('[data-reward]');
+    if (rw) {
+      if (rw.dataset.sure !== '1') { rw.dataset.sure = '1'; rw.textContent = 'Wirklich einlösen?'; return; }
+      const { error } = await sb.from('rewards').insert({ user_id: rw.dataset.reward });
+      U.show($('oMsg'), !error, error ? 'Einlösen hat nicht geklappt.' : 'Gratis-Schnitt eingelöst. Die Stempelkarte startet neu.');
+      return load();
+    }
     const b = e.target.closest('[data-cancel]'); if (!b) return;
     if (b.dataset.sure !== '1') { b.dataset.sure = '1'; b.textContent = 'Wirklich stornieren?'; return; }
     const r1 = await sb.from('bookings').delete().eq('id', b.dataset.cancel);

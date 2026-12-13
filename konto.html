@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>78 cuts · Meine Stempelkarte</title>
+<link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="assets/style.css">
+</head>
+<body>
+<nav><div class="wrap">
+  <a class="logo" href="index.html">78 cuts</a>
+  <ul><li><a href="index.html#buchen">Termin buchen</a></li></ul>
+  <button class="btn ghost" id="logout" hidden>Abmelden</button>
+</div></nav>
+
+<section id="loginView" hidden><div class="wrap login">
+  <h2 style="margin-bottom:12px">Deine Stempelkarte</h2>
+  <p class="lead">Melde dich mit deiner E-Mail an. Für jeden Besuch gibt es einen Stempel, der <b id="rewardTxt"></b>.</p>
+  <form id="loginForm" class="panel">
+    <label class="f" for="em">E-Mail</label><input type="email" id="em" required autocomplete="email">
+    <p><button class="btn" type="submit" style="width:100%;margin-top:8px">Anmelde-Link schicken</button></p>
+    <p class="note">Kein Passwort nötig: Wir schicken dir einen Link, mit dem du dich anmeldest.</p>
+    <div class="msg" id="lMsg" role="status"></div>
+  </form>
+</div></section>
+
+<section id="cardView" hidden><div class="wrap">
+  <div class="stampcard">
+    <div class="sc-head"><span class="logo">78 cuts</span><span id="scCount"></span></div>
+    <div class="stamps" id="stamps"></div>
+    <p class="sc-foot" id="scFoot"></p>
+  </div>
+  <div class="own" style="margin-top:28px">
+    <div class="panel">
+      <p class="step">Deine Daten</p>
+      <p class="note" id="who"></p>
+      <label class="f" for="pn">Name</label><input type="text" id="pn" maxlength="80" autocomplete="name">
+      <label class="f" for="pp">Telefon</label><input type="tel" id="pp" maxlength="40" autocomplete="tel">
+      <p><button class="btn ghost" id="saveP" style="margin-top:12px">Speichern</button></p>
+      <div class="msg" id="pMsg" role="status"></div>
+    </div>
+    <div class="panel">
+      <p class="step">Deine nächsten Termine</p>
+      <div id="myB"><p class="empty">Wird geladen …</p></div>
+      <p><a class="btn" href="index.html#buchen" style="margin-top:12px">Neuen Termin buchen</a></p>
+    </div>
+  </div>
+</div></section>
+
+<script src="config.js"></script>
+<script src="assets/vendor/supabase.js"></script>
+<script src="assets/common.js"></script>
+<script src="assets/konto.js"></script>
+</body>
+</html>

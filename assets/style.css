@@ -159,3 +159,26 @@ footer nav,footer .links{display:flex;flex-wrap:wrap;gap:16px;background:none;po
 .reels video{width:100%;aspect-ratio:9/16;object-fit:cover;border-radius:14px;background:#1a1a1d;border:1px solid var(--line);display:block;cursor:pointer}
 @media(max-width:860px){.about{grid-template-columns:1fr}}
 @media(max-width:560px){.reels{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+/* Stempelkarte */
+.lead{color:var(--mute);margin:0 0 20px}
+.stampcard{max-width:640px;margin:0 auto;padding:clamp(20px,4vw,32px);border-radius:20px;background:linear-gradient(150deg,#1d1d21,#0f0f11);border:1px solid #34343a;box-shadow:0 20px 60px rgba(0,0,0,.5)}
+.sc-head{display:flex;justify-content:space-between;align-items:baseline;gap:12px;margin-bottom:20px;color:var(--mute);font-size:14px}
+.sc-head .logo{color:var(--ink)}
+.stamps{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px}
+.stamps .st{aspect-ratio:1;border-radius:50%;border:2px dashed #3d3d44;display:flex;align-items:center;justify-content:center;color:#5d5d66;font-size:clamp(14px,3vw,18px);font-weight:600}
+.stamps .st.on{border:2px solid var(--silver);background:radial-gradient(circle at 35% 30%,#f2f0ea,#9c9a94);color:#0b0b0c;font-size:clamp(20px,4vw,28px)}
+.stamps .gift{border-color:var(--red);color:var(--red);font-size:13px}
+.stamps .gift.on{background:var(--red);color:#fff;border-color:var(--red);font-size:13px}
+.sc-foot{margin:20px 0 0;color:var(--ink);font-weight:600}
+.badge{display:inline-block;font-size:12px;padding:2px 8px;border-radius:999px;background:#2a2a2e;color:var(--silver);margin-left:6px;font-weight:500}
+.bk .acts{display:flex;gap:6px;flex-wrap:wrap;margin-left:auto}
+.bk .acts button{margin-left:0}
+
+/* Stempel-Teaser */
+.loyal p{color:#bdb9b0;font-size:17px;max-width:52ch;margin:18px 0 22px}
+.loyal .row{display:flex;flex-wrap:wrap;gap:10px;margin-top:24px}
+.stamps.mini{max-width:420px;gap:8px}
+.stamps.mini .st.on{font-size:clamp(16px,2.4vw,22px)}
+.stamps.mini .gift{font-size:11px}
+#cardView .demo{max-width:640px;margin:0 auto 12px}

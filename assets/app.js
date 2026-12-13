@@ -109,6 +109,14 @@
   }
   const sb = U.client();
 
+  // Eingeloggte Kunden: Daten vorausfüllen, Buchung landet auf ihrer Stempelkarte
+  sb.auth.getSession().then(async ({ data: { session } }) => {
+    if (!session) return;
+    $('stampHint').textContent = 'Angemeldet als ' + session.user.email + '. Für diesen Termin gibt es einen Stempel auf deiner Karte.';
+    const { data } = await sb.from('profiles').select('name,phone').eq('user_id', session.user.id).maybeSingle();
+    if (data) { if (!$('nm').value) $('nm').value = data.name || ''; if (!$('ph').value) $('ph').value = data.phone || ''; }
+  });
+
   async function load() {
     const until = U.toInstant(days[days.length - 1], '23:59');
     const { data, error } = await sb.from('slots').select('id,starts_at').eq('booked', false)

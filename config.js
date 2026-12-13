@@ -6,6 +6,10 @@ window.CONFIG = {
   TIMEZONE: 'Europe/Berlin',
   BOOK_DAYS_AHEAD: 21,
 
+  // Stempelkarte: nach 9 bezahlten Schnitten ist der 10. gratis
+  STAMPS_NEEDED: 9,
+  REWARD: '10. Haarschnitt gratis',
+
   // Leistungen und Preise
   SERVICES: [
     { id: 'cut',   name: 'Haarschnitt',        price: 10, min: 40, desc: 'Schnitt nach Wunsch, inklusive Styling' },
