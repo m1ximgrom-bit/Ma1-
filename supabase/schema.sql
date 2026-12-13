@@ -289,3 +289,29 @@ grant execute on function public.moved_bookings(uuid[]) to anon, authenticated;
 
 -- ============ Preis pro Buchung (leer = normaler Preis der Leistung) ============
 alter table public.bookings add column if not exists price numeric(6,2) check (price is null or (price >= 0 and price < 1000));
+
+-- ============ Automatisch Termine anlegen (jede Nacht den Tag in 14 Tagen) ============
+-- Öffnungszeiten hier und in config.js gleich halten!
+create extension if not exists pg_cron;
+create or replace function public.ensure_slots(p_day date default ((now() at time zone 'Europe/Berlin')::date + 14))
+returns int
+language plpgsql security definer set search_path = public as $$
+declare
+  v_count int;
+begin
+  with ranges(dow, s, e) as (values (2, 16*60, 22*60), (3, 14*60, 17*60+10), (3, 19*60+45, 23*60)),
+  cand as (
+    select ((p_day + make_interval(mins => r.s + 45*n)) at time zone 'Europe/Berlin') as starts_at
+    from ranges r cross join generate_series(0, 30) n
+    where extract(dow from p_day) = r.dow and r.s + 45*n + 45 <= r.e
+  ),
+  ins as (
+    insert into slots (starts_at) select starts_at from cand where starts_at > now()
+    on conflict (starts_at) do nothing returning 1
+  )
+  select count(*) into v_count from ins;
+  return v_count;
+end;
+$$;
+revoke all on function public.ensure_slots(date) from public, anon, authenticated;
+-- select cron.schedule('termine-anlegen', '15 2 * * *', 'select public.ensure_slots()');

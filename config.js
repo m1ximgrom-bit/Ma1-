@@ -4,7 +4,7 @@ window.CONFIG = {
   SUPABASE_URL: 'https://agyqdeclaoqpzzucjmje.supabase.co',
   SUPABASE_ANON_KEY: 'sb_publishable_Sf8LpeT2xn_2kcvwgQYmuA_mQdHPpMf',
   TIMEZONE: 'Europe/Berlin',
-  BOOK_DAYS_AHEAD: 21,
+  BOOK_DAYS_AHEAD: 15, // heute + 2 Wochen
 
   // Stempelkarte: nach 9 bezahlten Schnitten ist der 10. gratis
   STAMPS_NEEDED: 9,

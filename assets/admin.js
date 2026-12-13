@@ -56,7 +56,14 @@
       const d = new Date(x.slots.starts_at);
       const need = window.CONFIG.STAMPS_NEEDED, cur = x.user_id ? Math.max(0, stampCount[x.user_id] || 0) : null;
       const card = x.user_id ? `<span class="badge">Stempel ${Math.min(cur, need)}/${need}</span>` : '';
-      const acts = [
+      return `<div class="bk"><div><b>${esc(U.dayLabel(U.dayKey(d), { weekday: 'short', day: 'numeric', month: 'short' }))}, ${esc(U.timeStr(d))} Uhr · ${esc(x.service)}${x.group_size > 1 ? ` · Person ${esc(x.group_pos)}/${esc(x.group_size)}` : ''}</b>${esc(x.name)}${card} · <a href="tel:${esc(x.phone.replace(/[^\d+]/g, ''))}">${esc(x.phone)}</a>${x.note ? ' · ' + esc(x.note) : ''}${x.moved_from ? `<span class="badge">verschoben, vorher ${esc(when(x.moved_from))}</span>` : ''}${noteHtml(x.phone)}</div><div class="acts">${actsHtml(x)}</div><div class="edit" hidden></div></div>`;
+    }).join('') : '<p class="empty">Noch keine kommenden Buchungen.</p>';
+  }
+
+  // Knöpfe einer Buchung (in „Kommende Buchungen“ und im Tagesplan)
+  function actsHtml(x) {
+    const need = window.CONFIG.STAMPS_NEEDED, cur = x.user_id ? Math.max(0, stampCount[x.user_id] || 0) : null;
+    return [
         x.done ? '<span class="badge">erledigt</span>' : `<button type="button" data-done="${esc(x.id)}" data-user="${esc(x.user_id || '')}">Erledigt${x.user_id ? ' + Stempel' : ''}</button>`,
         x.user_id && cur >= need ? `<button type="button" data-reward="${esc(x.user_id)}">Gratis-Schnitt einlösen</button>` : '',
         `<button type="button" data-note="${esc(x.id)}">Notiz</button>`,
@@ -64,8 +71,6 @@
         x.done ? '' : `<button type="button" data-move="${esc(x.id)}">Verschieben</button>`,
         x.done ? '' : `<button type="button" data-cancel="${esc(x.id)}" data-slot="${esc(x.slot_id)}">Stornieren</button>`
       ].join('');
-      return `<div class="bk"><div><b>${esc(U.dayLabel(U.dayKey(d), { weekday: 'short', day: 'numeric', month: 'short' }))}, ${esc(U.timeStr(d))} Uhr · ${esc(x.service)}${x.group_size > 1 ? ` · Person ${esc(x.group_pos)}/${esc(x.group_size)}` : ''}</b>${esc(x.name)}${card} · <a href="tel:${esc(x.phone.replace(/[^\d+]/g, ''))}">${esc(x.phone)}</a>${x.note ? ' · ' + esc(x.note) : ''}${x.moved_from ? `<span class="badge">verschoben, vorher ${esc(when(x.moved_from))}</span>` : ''}${noteHtml(x.phone)}</div><div class="acts">${acts}</div><div class="edit" hidden></div></div>`;
-    }).join('') : '<p class="empty">Noch keine kommenden Buchungen.</p>';
   }
 
   // Überblick: Kennzahlen, Tage, Tagesplan mit Uhrzeiten
@@ -98,7 +103,8 @@
         return `<div class="ag${past || x.done ? ' past' : ''}"><time>${esc(s.time)}<small>bis ${esc(end)}</small></time><div>
           <b>${esc(x.name)}</b>${x.group_size > 1 ? ` <span class="badge">Person ${esc(x.group_pos)}/${esc(x.group_size)}</span>` : ''}${x.done ? ' <span class="badge">erledigt</span>' : ''}
           <span class="sv${bart ? ' bart' : ''}">${bart ? 'Haarschnitt + Bart' : esc(x.service)} · ${esc(priceOf(x))} €${x.price != null ? ' (angepasst)' : ''}</span>
-          <a href="tel:${esc(x.phone.replace(/[^\d+]/g, ''))}">${esc(x.phone)}</a>${x.note ? `<em>„${esc(x.note)}“</em>` : ''}${x.moved_from ? '<span class="badge">verschoben</span>' : ''}${noteHtml(x.phone)}</div></div>`;
+          <a href="tel:${esc(x.phone.replace(/[^\d+]/g, ''))}">${esc(x.phone)}</a>${x.note ? `<em>„${esc(x.note)}“</em>` : ''}${x.moved_from ? '<span class="badge">verschoben</span>' : ''}${noteHtml(x.phone)}
+          <button type="button" class="tgl" data-tgl>Bearbeiten</button><div class="acts" hidden>${actsHtml(x)}</div><div class="edit" hidden></div></div></div>`;
       }).join('');
   }
   $('ovDays').addEventListener('click', e => { const b = e.target.closest('[data-ov]'); if (!b) return; ovDay = b.dataset.ov; renderOverview(); });
@@ -163,10 +169,17 @@
     if (error) U.show($('oMsg'), false, 'Entfernen hat nicht geklappt.');
     load();
   });
-  $('oBookings').addEventListener('click', async e => {
+  $('ovAgenda').addEventListener('click', e => {
+    const t = e.target.closest('[data-tgl]'); if (!t) return onAct(e);
+    const row = t.closest('.ag'), a = row.querySelector('.acts'), open = a.hidden;
+    a.hidden = !open; t.textContent = open ? 'Schließen' : 'Bearbeiten';
+    if (!open) row.querySelector('.edit').hidden = true;
+  });
+  $('oBookings').addEventListener('click', e => onAct(e));
+  async function onAct(e) {
     const pb = e.target.closest('[data-price]');
     if (pb) {
-      const x = bookings.find(y => y.id === pb.dataset.price), ed = pb.closest('.bk').querySelector('.edit');
+      const x = bookings.find(y => y.id === pb.dataset.price), ed = pb.closest('.bk,.ag').querySelector('.edit');
       if (!ed.hidden && ed.dataset.kind === 'price') { ed.hidden = true; return; }
       ed.hidden = false; ed.dataset.kind = 'price';
       ed.innerHTML = `<label class="f">Preis für ${esc(x.name)} in € (normal ${esc(svcOf(x.service).price)} €)</label><input type="number" inputmode="decimal" min="0" max="999" step="0.5" value="${esc(priceOf(x))}"><button type="button" data-saveprice="${esc(x.id)}">Preis speichern</button>`;
@@ -183,7 +196,7 @@
     }
     const nb = e.target.closest('[data-note]'), mv = e.target.closest('[data-move]');
     if (nb || mv) {
-      const x = bookings.find(y => y.id === (nb || mv).dataset[nb ? 'note' : 'move']), ed = (nb || mv).closest('.bk').querySelector('.edit');
+      const x = bookings.find(y => y.id === (nb || mv).dataset[nb ? 'note' : 'move']), ed = (nb || mv).closest('.bk,.ag').querySelector('.edit');
       if (!ed.hidden && ed.dataset.kind === (nb ? 'note' : 'move')) { ed.hidden = true; return; }
       ed.hidden = false; ed.dataset.kind = nb ? 'note' : 'move';
       if (nb) {
@@ -232,8 +245,8 @@
     const r2 = r1.error ? r1 : await sb.from('slots').update({ booked: false }).eq('id', b.dataset.slot);
     if (r2.error) U.show($('oMsg'), false, 'Stornieren hat nicht geklappt.');
     load();
-  });
+  }
 
   start();
-  setInterval(() => { if (!$('ownView').hidden) load(); }, 60000);
+  setInterval(() => { if (!$('ownView').hidden && !document.querySelector('.edit:not([hidden]), .ag .acts:not([hidden])')) load(); }, 60000);
 })();
