@@ -90,7 +90,7 @@
     days.forEach((d, i) => {
       const idx = (new Date(d + 'T12:00:00Z').getUTCDay() + 6) % 7;
       const m = /(\d\d):(\d\d)\s*[–-]\s*(\d\d):(\d\d)/.exec(C.HOURS[idx][1]); if (!m) return;
-      for (let t = +m[1] * 60 + +m[2]; t + 50 <= +m[3] * 60 + +m[4]; t += 50) {
+      for (let t = +m[1] * 60 + +m[2]; t + 45 <= +m[3] * 60 + +m[4]; t += 45) {
         const time = U.pad(Math.floor(t / 60)) + ':' + U.pad(t % 60);
         if ((i * 7 + t) % 3 === 0 || U.toInstant(d, time).getTime() < nowT) continue;
         slots.push({ id: d + '_' + time, day: d, time });
