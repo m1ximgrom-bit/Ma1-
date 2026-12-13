@@ -234,3 +234,20 @@ nav ul + .navlogin{margin-left:0}
 .ag .edit{flex-basis:100%;display:grid;gap:8px;padding:10px;border-radius:10px;background:var(--card)}
 .ag .edit[hidden]{display:none}
 .ag .edit button{min-height:44px;border-radius:8px;background:var(--blue);color:var(--btnInk);border:0;font-weight:600}
+
+/* Inhaber: Kundenliste */
+#cuSearch{margin:4px 0 12px}
+.cust{display:grid;gap:10px}
+.cu{border:1px solid var(--line);border-radius:14px;padding:14px 16px;background:var(--bg)}
+.cu .top{display:flex;flex-wrap:wrap;justify-content:space-between;gap:4px 12px;align-items:baseline}
+.cu .top b{font-size:18px}
+.cu .since{font-size:13px;color:var(--mute)}
+.cu .meta{font-size:14px;color:var(--mute);margin-top:4px}
+.cu .meta a{color:#9fd3ff}
+.cu .card{display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px;margin-top:10px;font-size:15px}
+.cu .dots{display:flex;gap:4px}
+.cu .dots i{width:14px;height:14px;border-radius:50%;border:1.5px solid #4a4a50}
+.cu .dots i.on{background:var(--silver);border-color:var(--silver)}
+.cu .dots i.gift{border-radius:4px;border-color:var(--red)}
+.cu .dots i.gift.on{background:var(--red)}
+.cu .ready{color:#ffb3b3}

@@ -3,7 +3,7 @@
   const { $, esc, pad } = U;
   if (!U.configured()) { $('setup').hidden = false; return; }
   const sb = U.client();
-  let slots = [], stampCount = {}, bookings = [], ovDay = null, notes = {};
+  let slots = [], stampCount = {}, bookings = [], ovDay = null, notes = {}, customers = [];
   // Telefonnummer als Schlüssel für Notizen: nur Ziffern, +49/0049 wie 0
   const pkey = ph => { let d = String(ph || '').replace(/\D/g, ''); if (d.startsWith('0049')) d = '0' + d.slice(4); else if (d.startsWith('49') && d.length > 10) d = '0' + d.slice(2); return d; };
   const noteHtml = ph => notes[pkey(ph)] ? `<span class="cnote">📝 ${esc(notes[pkey(ph)])}</span>` : '';
@@ -50,6 +50,7 @@
     renderSlots();
     bookings = b.data;
     renderOverview();
+    sb.rpc('admin_customers').then(({ data, error }) => { customers = error ? null : data || []; renderCustomers(); });
     const list = b.data.filter(x => x.slots && new Date(x.slots.starts_at) >= new Date(from))
       .sort((x, y) => x.slots.starts_at.localeCompare(y.slots.starts_at));
     $('oBookings').innerHTML = list.length ? list.map(x => {
@@ -107,6 +108,25 @@
           <button type="button" class="tgl" data-tgl>Bearbeiten</button><div class="acts" hidden>${actsHtml(x)}</div><div class="edit" hidden></div></div></div>`;
       }).join('');
   }
+  // Kunden mit Konto: Stempelkarte, Mitglied seit
+  function renderCustomers() {
+    if (customers === null) { $('cuList').innerHTML = '<p class="empty">Kundenliste konnte nicht geladen werden.</p>'; return; }
+    const need = window.CONFIG.STAMPS_NEEDED, q = $('cuSearch').value.trim().toLowerCase();
+    $('cuHead').textContent = `Kunden mit Konto (${customers.length})`;
+    const list = customers.filter(c => !q || [c.name, c.email, c.phone].some(v => String(v || '').toLowerCase().includes(q)));
+    const date = iso => new Date(iso).toLocaleDateString('de-DE', { timeZone: window.CONFIG.TIMEZONE, day: 'numeric', month: 'long', year: 'numeric' });
+    $('cuList').innerHTML = !list.length ? `<p class="empty">${customers.length ? 'Niemand gefunden.' : 'Noch keine Kunden mit Konto.'}</p>` : list.map(c => {
+      const cur = Math.max(0, c.stamps - c.rewards * need), shown = Math.min(cur, need);
+      const dots = Array.from({ length: need }, (_, i) => `<i class="${i < shown ? 'on' : ''}"></i>`).join('') + `<i class="gift${cur >= need ? ' on' : ''}"></i>`;
+      return `<div class="cu"><div class="top"><b>${esc(c.name || c.email)}</b><span class="since">Kunde seit ${esc(date(c.member_since))}</span></div>
+        <div class="meta">${c.name ? esc(c.email) + ' · ' : ''}${c.phone ? `<a href="tel:${esc(String(c.phone).replace(/[^\d+]/g, ''))}">${esc(c.phone)}</a>` : 'keine Telefonnummer'}</div>
+        <div class="card"><span class="dots">${dots}</span><span>${shown}/${need} Stempel${cur >= need ? ' · <b class="ready">Gratis-Schnitt fällig</b>' : ''}</span></div>
+        <div class="meta">${esc(c.visits)} Besuch${c.visits == 1 ? '' : 'e'} · ${esc(c.rewards)}× gratis eingelöst${c.next_booking ? ' · nächster Termin ' + esc(when(c.next_booking)) + ' Uhr' : ''}${c.last_login ? ' · zuletzt angemeldet ' + esc(date(c.last_login)) : ''}</div>
+        ${noteHtml(c.phone)}</div>`;
+    }).join('');
+  }
+  $('cuSearch').addEventListener('input', renderCustomers);
+
   $('ovDays').addEventListener('click', e => { const b = e.target.closest('[data-ov]'); if (!b) return; ovDay = b.dataset.ov; renderOverview(); });
 
   function renderSlots() {

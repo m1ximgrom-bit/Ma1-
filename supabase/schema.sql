@@ -355,3 +355,25 @@ end;
 $$;
 revoke all on function public.cancel_my_booking(uuid) from public, anon;
 grant execute on function public.cancel_my_booking(uuid) to authenticated;
+
+-- ============ Kundenliste für den Inhaber ============
+create or replace function public.admin_customers()
+returns table (user_id uuid, email text, name text, phone text, member_since timestamptz, last_login timestamptz,
+               stamps bigint, rewards bigint, visits bigint, next_booking timestamptz)
+language plpgsql stable security definer set search_path = public, auth as $$
+begin
+  if not public.is_admin() then raise exception 'forbidden'; end if;
+  return query
+  select u.id, u.email::text, p.name, p.phone, u.created_at, u.last_sign_in_at,
+    (select count(*) from public.stamps s where s.user_id = u.id),
+    (select count(*) from public.rewards r where r.user_id = u.id),
+    (select count(*) from public.bookings b where b.user_id = u.id and b.done),
+    (select min(sl.starts_at) from public.bookings b join public.slots sl on sl.id = b.slot_id where b.user_id = u.id and sl.starts_at > now())
+  from auth.users u
+  left join public.profiles p on p.user_id = u.id
+  where lower(u.email) not in (select lower(a.email) from public.admins a)
+  order by u.created_at desc;
+end;
+$$;
+revoke all on function public.admin_customers() from public, anon;
+grant execute on function public.admin_customers() to authenticated;
