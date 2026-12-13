@@ -6,7 +6,7 @@
 <meta name="robots" content="noindex">
 <title>78 cuts · Inhaber-Bereich</title>
 <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="assets/style.css?v=20261213o">
+<link rel="stylesheet" href="assets/style.css?v=20261213p">
 </head>
 <body>
 <nav><div class="wrap">
@@ -25,19 +25,43 @@
 </div></section>
 
 <section id="ownView" hidden><div class="wrap">
-  <div class="head"><h2>Inhaber-Bereich</h2><span class="note">Hier legst du fest, wann Kunden buchen können</span></div>
-  <div class="panel ov">
+  <div class="head"><h2>Inhaber-Bereich</h2></div>
+  <div class="tabs" id="tabs" role="tablist">
+    <button type="button" data-tab="heute" aria-pressed="true">📅 Heute</button>
+    <button type="button" data-tab="tag" aria-pressed="false">📊 Mein Tag</button>
+    <button type="button" data-tab="tiktok" aria-pressed="false">🎬 TikTok</button>
+    <button type="button" data-tab="kunden" aria-pressed="false">👥 Kunden</button>
+    <button type="button" data-tab="zeiten" aria-pressed="false">⏱ Zeiten</button>
+  </div>
+  <div class="msg" id="oMsg" role="status"></div>
+  <div class="panel ov" data-pane="heute">
     <p class="step">Überblick</p>
     <div class="tiles" id="ovTiles"></div>
     <div class="chips" id="ovDays"></div>
     <div class="agenda" id="ovAgenda"><p class="empty">Wird geladen …</p></div>
   </div>
-  <div class="panel ov">
+  <div class="panel ov" data-pane="tag" hidden>
+    <p class="step">Mein Tag</p>
+    <div class="chips" id="rvDays"></div>
+    <div id="rvBody"></div>
+    <p class="step" style="margin-top:24px">Letzte 7 Tage</p>
+    <div id="rvWeek"></div>
+  </div>
+  <div class="panel ov" data-pane="tiktok" hidden>
+    <p class="step">TikTok-Plan</p>
+    <div id="ttGoal"></div>
+    <p class="step" style="margin-top:20px">Zu filmen und zu posten</p>
+    <p class="note">Im Tagesplan tippst du bei einem Kunden auf „🎬 Filmen“, dann erscheint er hier. Filme nur, wenn der Kunde einverstanden ist.</p>
+    <div id="ttList"></div>
+    <p class="step" style="margin-top:24px">Ideen für Videos</p>
+    <div id="ttIdeas" class="ideas"></div>
+  </div>
+  <div class="panel ov" data-pane="kunden" hidden>
     <p class="step" id="cuHead">Kunden mit Konto</p>
     <input type="text" id="cuSearch" placeholder="Suchen nach Name, E-Mail oder Telefon" autocomplete="off">
     <div class="cust" id="cuList"><p class="empty">Wird geladen …</p></div>
   </div>
-  <div class="own">
+  <div class="own" data-pane="zeiten" hidden>
     <div class="panel">
       <p class="step">Schnell freischalten</p>
       <p class="note">Neue Termine kommen jede Nacht automatisch dazu (immer 2 Wochen im Voraus). Dieser Knopf füllt die nächsten 2 Wochen sofort auf, falls etwas fehlt. Schon vorhandene Zeiten bleiben, wie sie sind.</p>
@@ -52,7 +76,6 @@
       <p><button class="btn" id="oAdd" style="width:100%;margin-top:14px">Zeiten hinzufügen</button></p>
       <label class="f" for="oOne">Oder einzelne Uhrzeit</label>
       <div class="grid2"><input type="time" id="oOne"><button class="btn ghost" id="oAddOne">Hinzufügen</button></div>
-      <div class="msg" id="oMsg" role="status"></div>
       <p class="step" style="margin-top:24px">Zeiten am gewählten Tag</p>
       <div class="slots" id="oSlots"></div>
     </div>
@@ -65,9 +88,9 @@
 
 <section id="setup" hidden><div class="wrap"><p class="empty">Die Datenbank ist noch nicht verbunden. Trage in config.js die Supabase-Daten ein.</p></div></section>
 
-<script src="config.js?v=20261213o"></script>
+<script src="config.js?v=20261213p"></script>
 <script src="assets/vendor/supabase.js"></script>
-<script src="assets/common.js?v=20261213o"></script>
-<script src="assets/admin.js?v=20261213o"></script>
+<script src="assets/common.js?v=20261213p"></script>
+<script src="assets/admin.js?v=20261213p"></script>
 </body>
 </html>

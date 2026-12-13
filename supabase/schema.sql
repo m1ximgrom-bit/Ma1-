@@ -419,3 +419,10 @@ drop policy if exists "verspaetung inhaber" on public.day_delay;
 create policy "verspaetung inhaber" on public.day_delay for all to authenticated using (public.is_admin()) with check (public.is_admin());
 grant select on public.day_delay to anon, authenticated;
 grant insert, update, delete on public.day_delay to authenticated;
+
+-- ============ Mein Tag (Fertig-Zeitpunkt) und TikTok-Plan ============
+alter table public.bookings add column if not exists done_at timestamptz;
+alter table public.bookings add column if not exists film boolean not null default false;
+alter table public.bookings add column if not exists film_ok boolean not null default false;
+alter table public.bookings add column if not exists film_status text check (film_status in ('geplant', 'gefilmt', 'gepostet'));
+alter table public.bookings add column if not exists film_idea text;

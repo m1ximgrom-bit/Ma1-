@@ -38,7 +38,7 @@
     const from = U.toInstant(U.dayKey(new Date()), '00:00').toISOString();
     const [s, b, st, rw, cn, cu, dl] = await Promise.all([
       sb.from('slots').select('id,starts_at,booked').gte('starts_at', from).order('starts_at'),
-      sb.from('bookings').select('id,slot_id,service,name,phone,note,user_id,done,group_size,group_pos,moved_from,price,slots(starts_at)'),
+      sb.from('bookings').select('id,slot_id,service,name,phone,note,user_id,done,group_size,group_pos,moved_from,price,done_at,film,film_ok,film_status,film_idea,slots(starts_at)'),
       sb.from('stamps').select('user_id,booking_id'),
       sb.from('rewards').select('user_id'),
       sb.from('customer_notes').select('phone_key,note'),
@@ -58,6 +58,8 @@
     bookings = b.data;
     renderOverview();
     renderCustomers();
+    renderReview();
+    renderTikTok();
     const list = b.data.filter(x => x.slots && new Date(x.slots.starts_at) >= new Date(from))
       .sort((x, y) => x.slots.starts_at.localeCompare(y.slots.starts_at));
     $('oBookings').innerHTML = list.length ? list.map(x => {
@@ -143,7 +145,7 @@
           <b>${esc(x.name)}</b>${x.group_size > 1 ? ` <span class="badge">Person ${esc(x.group_pos)}/${esc(x.group_size)}</span>` : ''}${x.done ? ' <span class="badge">erledigt</span>' : ''}
           <span class="sv${bart ? ' bart' : ''}">${bart ? 'Haarschnitt + Bart' : esc(x.service)} · ${esc(priceOf(x))} €${x.price != null ? ' (angepasst)' : ''}</span>
           <a href="tel:${esc(x.phone.replace(/[^\d+]/g, ''))}">${esc(x.phone)}</a>${x.note ? `<em>„${esc(x.note)}“</em>` : ''}${x.moved_from ? '<span class="badge">verschoben</span>' : ''}${noteHtml(x.phone)}
-          <div class="quick">${quickHtml(x)}<button type="button" class="tgl" data-tgl>Bearbeiten</button><button type="button" class="mini del" data-cancel="${esc(x.id)}" data-slot="${esc(x.slot_id)}">Termin löschen</button></div>
+          <div class="quick">${quickHtml(x)}<button type="button" class="mini film" data-film="${esc(x.id)}" aria-pressed="${!!x.film}">🎬 ${x.film ? 'wird gefilmt' : 'Filmen'}</button><button type="button" class="tgl" data-tgl>Bearbeiten</button><button type="button" class="mini del" data-cancel="${esc(x.id)}" data-slot="${esc(x.slot_id)}">Termin löschen</button></div>
           <div class="acts" hidden>${actsHtml(x)}</div><div class="edit" hidden></div></div></div>`;
       }).join('');
   }
@@ -241,7 +243,7 @@
     if (ud) {
       if (ud.dataset.sure !== '1') { ud.dataset.sure = '1'; ud.textContent = 'Wirklich zurücknehmen?'; return; }
       const r1 = await sb.from('stamps').delete().eq('booking_id', ud.dataset.undone);
-      const r2 = r1.error ? r1 : await sb.from('bookings').update({ done: false }).eq('id', ud.dataset.undone);
+      const r2 = r1.error ? r1 : await sb.from('bookings').update({ done: false, done_at: null }).eq('id', ud.dataset.undone);
       U.show($('oMsg'), !r2.error, r2.error ? 'Zurücknehmen hat nicht geklappt.' : 'Zurückgenommen.');
       return load();
     }
@@ -312,7 +314,7 @@
     const dn = e.target.closest('[data-done]');
     if (dn) {
       dn.disabled = true;
-      const { error } = await sb.from('bookings').update({ done: true }).eq('id', dn.dataset.done);
+      const { error } = await sb.from('bookings').update({ done: true, done_at: new Date().toISOString() }).eq('id', dn.dataset.done);
       if (error) { U.show($('oMsg'), false, 'Das hat nicht geklappt.'); return load(); }
       // Länger gebraucht? Dann verschieben sich die nächsten Termine automatisch
       const bk = bookings.find(y => y.id === dn.dataset.done), sl = bk && slots.find(s => s.id === bk.slot_id);
@@ -359,6 +361,140 @@
     if (r2.error) U.show($('oMsg'), false, 'Stornieren hat nicht geklappt.');
     load();
   }
+
+  // ================= Reiter =================
+  $('tabs').addEventListener('click', e => {
+    const b = e.target.closest('[data-tab]'); if (!b) return;
+    $('tabs').querySelectorAll('[data-tab]').forEach(x => x.setAttribute('aria-pressed', x === b));
+    document.querySelectorAll('[data-pane]').forEach(p => { p.hidden = p.dataset.pane !== b.dataset.tab; });
+    try { localStorage.setItem('78cuts_tab', b.dataset.tab); } catch (err) {}
+  });
+  try { const t = localStorage.getItem('78cuts_tab'); if (t) { const b = $('tabs').querySelector(`[data-tab="${t}"]`); if (b) b.click(); } } catch (err) {}
+
+  // ================= Mein Tag =================
+  let rvDay = null;
+  const minsOf = ms => Math.round(ms / 60000);
+  const sign = m => (m > 0 ? '+' : m < 0 ? '−' : '±') + Math.abs(m);
+  function dayStats(day) {
+    const list = bookings.filter(x => x.slots && U.dayKey(new Date(x.slots.starts_at)) === day)
+      .map(x => ({ ...x, at: new Date(x.slots.starts_at).getTime() })).sort((a, b) => a.at - b.at);
+    const done = list.filter(x => x.done);
+    const timed = done.filter(x => x.done_at).map(x => ({ ...x, end: new Date(x.done_at).getTime() })).sort((a, b) => a.end - b.end);
+    let prevEnd = 0;
+    timed.forEach(x => {
+      x.planEnd = x.at + svcOf(x.service).min * 60000;
+      x.diff = minsOf(x.end - x.planEnd);
+      // Dauer: ab Terminbeginn oder ab dem vorherigen Fertig, je nachdem was später war
+      const start = Math.max(x.at, prevEnd);
+      x.dur = x.end > start ? minsOf(x.end - start) : null;
+      prevEnd = x.end;
+    });
+    const ontime = timed.filter(x => x.diff <= 5).length;
+    const durs = timed.map(x => x.dur).filter(d => d && d < 180);
+    const planned = durs.length ? Math.round(timed.filter(x => x.dur && x.dur < 180).reduce((a, x) => a + svcOf(x.service).min, 0) / durs.length) : null;
+    return {
+      list, done, timed,
+      revenue: done.reduce((a, x) => a + priceOf(x), 0),
+      noshow: list.filter(x => !x.done && x.at + 60 * 60000 < Date.now()).length,
+      score: timed.length ? Math.round(ontime / timed.length * 100) : null,
+      maxLate: timed.length ? Math.max(0, ...timed.map(x => x.diff)) : null,
+      avgDur: durs.length ? Math.round(durs.reduce((a, b) => a + b, 0) / durs.length) : null,
+      planned
+    };
+  }
+  function renderReview() {
+    const today = U.dayKey(new Date());
+    const days = [...new Set(bookings.filter(x => x.slots).map(x => U.dayKey(new Date(x.slots.starts_at))))].filter(d => d <= today).sort().reverse().slice(0, 14);
+    if (!days.includes(rvDay)) rvDay = days[0] || today;
+    $('rvDays').innerHTML = days.map(d => `<button type="button" class="chip" data-rv="${d}" aria-pressed="${d === rvDay}">${d === today ? 'Heute' : esc(U.dayLabel(d, { weekday: 'short', day: 'numeric', month: 'numeric' }))}</button>`).join('') || '<p class="empty">Noch keine Tage mit Terminen.</p>';
+    const s = dayStats(rvDay);
+    const scoreTxt = s.score === null ? '–' : s.score + ' %';
+    const tips = [];
+    if (s.avgDur && s.planned && s.avgDur > s.planned + 5) tips.push(`Deine Schnitte dauern im Schnitt ${s.avgDur} Min., geplant sind ${s.planned}. Wenn das öfter so ist, stell den Abstand auf 50 oder 60 Minuten um, dann musst du nicht hetzen.`);
+    if (s.avgDur && s.planned && s.avgDur < s.planned - 8) tips.push(`Du bist schneller als geplant (Ø ${s.avgDur} Min.). Wenn das so bleibt, kannst du die Abstände kürzer machen und mehr Kunden pro Tag schaffen.`);
+    if (s.maxLate > 15) tips.push(`Einmal warst du ${s.maxLate} Min. hinter dem Plan. Nutz dann die Verspätungs-Knöpfe im Tagesplan, damit die Kunden Bescheid wissen.`);
+    if (s.score !== null && s.score >= 80) tips.push('Stark: Du hast deine Zeiten an diesem Tag fast immer eingehalten. 💪');
+    if (s.noshow) tips.push(`${s.noshow} Kunde${s.noshow > 1 ? 'n sind' : ' ist'} nicht als fertig markiert. Waren sie nicht da? Dann lösch den Termin oder tipp auf „Fertig“.`);
+    if (!s.timed.length && s.done.length) tips.push('Für die Pünktlichkeit braucht die App den Zeitpunkt, an dem du auf „✓ Fertig“ tippst. Tipp den Knopf am besten direkt nach jedem Schnitt.');
+    $('rvBody').innerHTML = `
+      <div class="tiles">
+        <div><b>${s.done.length}/${s.list.length}</b><span>Kunden fertig</span></div>
+        <div><b>${s.revenue} €</b><span>Umsatz</span></div>
+        <div><b>${scoreTxt}</b><span>pünktlich fertig</span></div>
+        <div><b>${s.avgDur ? s.avgDur + ' Min.' : '–'}</b><span>Ø pro Schnitt${s.planned ? ` (geplant ${s.planned})` : ''}</span></div>
+      </div>
+      ${s.score !== null ? `<div class="meter"><i style="width:${s.score}%"></i></div>` : ''}
+      ${tips.length ? `<div class="tips">${tips.map(t => `<p>💡 ${esc(t)}</p>`).join('')}</div>` : ''}
+      <div class="tl">${s.list.map(x => {
+        const t = s.timed.find(y => y.id === x.id);
+        const st = !x.done ? '<span class="pill gray">offen</span>' : !t ? '<span class="pill">fertig</span>'
+          : `<span class="pill ${t.diff <= 5 ? 'ok' : t.diff <= 15 ? 'warn' : 'bad'}">fertig ${esc(U.timeStr(new Date(t.end)))} · ${esc(sign(t.diff))} Min.</span>`;
+        return `<div class="tlr"><time>${esc(U.timeStr(new Date(x.at)))}</time><span>${esc(x.name)}<small>${esc(x.service)} · ${esc(priceOf(x))} €${t && t.dur ? ` · ${esc(t.dur)} Min.` : ''}</small></span>${st}</div>`;
+      }).join('') || '<p class="empty">An diesem Tag gab es keine Termine.</p>'}</div>`;
+    // Woche
+    const ds = [];
+    for (let i = 6; i >= 0; i--) ds.push(U.dayKey(new Date(Date.now() - i * 86400000)));
+    const rows = ds.map(d => ({ d, s: dayStats(d) })).filter(r => r.s.list.length);
+    const maxRev = Math.max(1, ...rows.map(r => r.s.revenue));
+    const sum = rows.reduce((a, r) => a + r.s.revenue, 0), cnt = rows.reduce((a, r) => a + r.s.done.length, 0);
+    $('rvWeek').innerHTML = rows.length ? `<p class="note">${cnt} Kunden · ${sum} € Umsatz in den letzten 7 Tagen</p>` + rows.map(r => `<div class="wk"><span>${esc(U.dayLabel(r.d, { weekday: 'short', day: 'numeric', month: 'numeric' }))}</span><div class="bar"><i style="width:${Math.round(r.s.revenue / maxRev * 100)}%"></i></div><b>${r.s.revenue} €</b><small>${r.s.done.length} Kd.${r.s.score !== null ? ' · ' + r.s.score + ' % pünktl.' : ''}</small></div>`).join('')
+      : '<p class="empty">Noch keine Daten aus den letzten 7 Tagen.</p>';
+  }
+  $('rvDays').addEventListener('click', e => { const b = e.target.closest('[data-rv]'); if (!b) return; rvDay = b.dataset.rv; renderReview(); });
+
+  // ================= TikTok-Plan =================
+  const IDEAS = [
+    ['Vorher / Nachher', 'Kunde von vorne und der Seite vor dem Schnitt, dann nach dem Styling. Schnitt genau auf den Beat.'],
+    ['Fade in 15 Sekunden', 'Zeitraffer vom ganzen Fade, Handy fest auf Höhe des Ohrs. Am Ende langsam ums Profil drehen.'],
+    ['Detail-Shot Übergang', 'Nahaufnahme vom Übergang mit dem Trimmer, gutes Licht von der Seite. Zeigt deine Präzision.'],
+    ['Bart in Form', 'Bart vorher, Konturen mit dem Rasiermesser, Ergebnis. Nur bei „Haarschnitt + Bart“.'],
+    ['Reaktion des Kunden', 'Spiegel-Moment: Kunde sieht den fertigen Schnitt zum ersten Mal. Nur mit Einverständnis!'],
+    ['POV: Barber', 'Handy am Kopf oder auf der Brust, du schneidest aus deiner Sicht.'],
+    ['Tool-Check', 'Deine Maschinen und Scheren auf dem Tisch, kurz erklären, wofür was ist.'],
+    ['Freie Termine', 'Kurzer Clip: „Diese Woche noch Termine frei, Link in Bio“ mit Blick auf die Website.'],
+    ['Stempelkarte', '„Jeder 10. Schnitt ist gratis“: zeig die Stempelkarte auf dem Handy.'],
+    ['Ein Tag als Barber', 'Mehrere kurze Clips über den Tag: Aufschließen, erster Kunde, Feierabend.']
+  ];
+  const ttGoal = () => { try { return +localStorage.getItem('78cuts_tt_goal') || 3; } catch (err) { return 3; } };
+  function weekStart() { const t = U.dayKey(new Date()), wd = (new Date(t + 'T12:00:00Z').getUTCDay() + 6) % 7; return U.dayKey(new Date(Date.now() - wd * 86400000)); }
+  function renderTikTok() {
+    const films = bookings.filter(x => x.film && x.slots).sort((a, b) => a.slots.starts_at.localeCompare(b.slots.starts_at));
+    const ws = weekStart(), posted = films.filter(x => x.film_status === 'gepostet' && U.dayKey(new Date(x.slots.starts_at)) >= ws).length, goal = ttGoal();
+    const filmed = films.filter(x => x.film_status === 'gefilmt').length;
+    $('ttGoal').innerHTML = `<div class="tiles"><div><b>${posted}/${goal}</b><span>Posts diese Woche</span></div><div><b>${filmed}</b><span>gefilmt, noch nicht gepostet</span></div><div><b>${films.filter(x => !x.film_status || x.film_status === 'geplant').length}</b><span>geplant zu filmen</span></div></div>
+      <div class="meter"><i style="width:${Math.min(100, Math.round(posted / goal * 100))}%"></i></div>
+      <div class="delay"><span>Wochenziel:</span>${[2, 3, 5, 7].map(n => `<button type="button" class="chip" data-goal="${n}" aria-pressed="${n === goal}">${n} Posts</button>`).join('')}</div>`;
+    const open = films.filter(x => x.film_status !== 'gepostet' || U.dayKey(new Date(x.slots.starts_at)) >= ws);
+    $('ttList').innerHTML = open.length ? open.map(x => {
+      const st = x.film_status || 'geplant';
+      return `<div class="tt"><div class="top"><b>${esc(x.name)}</b><span>${esc(when(x.slots.starts_at))} Uhr · ${esc(x.service)}</span></div>
+        <label class="ck"><input type="checkbox" data-filmok="${esc(x.id)}" ${x.film_ok ? 'checked' : ''}><span>Kunde ist einverstanden, dass ich filme und poste</span></label>
+        <select data-idea="${esc(x.id)}"><option value="">Idee wählen …</option>${IDEAS.map(([t]) => `<option ${x.film_idea === t ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select>
+        ${x.film_idea ? `<p class="note">${esc((IDEAS.find(i => i[0] === x.film_idea) || ['', ''])[1])}</p>` : ''}
+        <div class="steps">${['geplant', 'gefilmt', 'gepostet'].map(s => `<button type="button" class="chip" data-fst="${s}" data-id="${esc(x.id)}" aria-pressed="${s === st}" ${s !== 'geplant' && !x.film_ok ? 'disabled' : ''}>${s === 'geplant' ? '📝 geplant' : s === 'gefilmt' ? '🎥 gefilmt' : '✅ gepostet'}</button>`).join('')}<button type="button" class="mini" data-film="${esc(x.id)}" aria-pressed="true">Nicht filmen</button></div></div>`;
+    }).join('') : '<p class="empty">Noch nichts geplant. Tipp im Tagesplan bei einem Kunden auf „🎬 Filmen“.</p>';
+    $('ttIdeas').innerHTML = IDEAS.map(([t, d]) => `<details><summary>${esc(t)}</summary><p>${esc(d)}</p></details>`).join('');
+  }
+  async function patchBooking(id, fields) {
+    const { error } = await sb.from('bookings').update(fields).eq('id', id);
+    if (error) U.show($('oMsg'), false, 'Speichern hat nicht geklappt.');
+    load();
+  }
+  const filmClick = e => {
+    const f = e.target.closest('[data-film]'); if (!f) return;
+    const x = bookings.find(y => y.id === f.dataset.film); if (!x) return;
+    patchBooking(x.id, x.film ? { film: false, film_status: null } : { film: true, film_status: 'geplant' });
+  };
+  $('ovAgenda').addEventListener('click', filmClick);
+  $('ttList').addEventListener('click', e => {
+    filmClick(e);
+    const s = e.target.closest('[data-fst]'); if (s && !s.disabled) patchBooking(s.dataset.id, { film_status: s.dataset.fst });
+  });
+  $('ttList').addEventListener('change', e => {
+    const ok = e.target.closest('[data-filmok]'); if (ok) return patchBooking(ok.dataset.filmok, { film_ok: ok.checked });
+    const id = e.target.closest('[data-idea]'); if (id) return patchBooking(id.dataset.idea, { film_idea: id.value || null });
+  });
+  $('ttGoal').addEventListener('click', e => { const g = e.target.closest('[data-goal]'); if (!g) return; try { localStorage.setItem('78cuts_tt_goal', g.dataset.goal); } catch (err) {} renderTikTok(); });
 
   start();
   setInterval(() => { if (!$('ownView').hidden && !document.querySelector('.edit:not([hidden]), .ag .acts:not([hidden])')) load(); }, 60000);

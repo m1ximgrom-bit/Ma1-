@@ -296,3 +296,38 @@ nav ul + .navlogin{margin-left:0}
 .ag time small.late{color:#ffb3b3;font-weight:700}
 .mine .late{display:block;margin-top:4px;padding:6px 10px;border-radius:8px;background:#3a2a12;color:#ffd28a;font-size:14px;font-weight:600}
 .badge.late{background:#3a2a12;color:#ffd28a;border-color:#5a4220}
+
+/* Inhaber: Reiter */
+.tabs{display:flex;gap:6px;overflow-x:auto;margin:0 0 16px;padding:4px;border-radius:14px;background:var(--card);border:1px solid var(--line);position:sticky;top:72px;z-index:5}
+.tabs button{flex:1 0 auto;min-height:44px;padding:0 14px;border-radius:10px;border:0;background:transparent;color:var(--mute);font-weight:600;white-space:nowrap}
+.tabs button[aria-pressed=true]{background:var(--blue);color:var(--btnInk)}
+[data-pane][hidden]{display:none!important}
+#oMsg{margin:0 0 12px}
+/* Mein Tag */
+.meter{height:10px;border-radius:999px;background:var(--card);border:1px solid var(--line);overflow:hidden;margin:-6px 0 16px}
+.meter i{display:block;height:100%;background:linear-gradient(90deg,#c8323a,#e0a030 50%,#2f9e5b)}
+.tips{display:grid;gap:8px;margin-bottom:16px}
+.tips p{margin:0;padding:10px 12px;border-radius:10px;background:#1b2230;color:#cfe0ff;font-size:15px}
+.tl{display:grid}
+.tlr{display:grid;grid-template-columns:56px 1fr auto;gap:10px;align-items:center;padding:10px 0;border-top:1px solid var(--line)}
+.tlr time{font-weight:700}
+.tlr small{display:block;color:var(--mute);font-size:13px}
+.pill{font-size:13px;font-weight:600;padding:4px 10px;border-radius:999px;background:var(--card);white-space:nowrap}
+.pill.ok{background:#12301d;color:#b9f0cb}.pill.warn{background:#3a2a12;color:#ffd28a}.pill.bad{background:#3a1215;color:#ffc9cc}.pill.gray{color:var(--mute)}
+.wk{display:grid;grid-template-columns:78px 1fr 56px;gap:4px 10px;align-items:center;padding:6px 0}
+.wk small{grid-column:2/-1;color:var(--mute);font-size:12px;margin-top:-4px}
+.wk b{text-align:right}
+.bar{height:12px;border-radius:999px;background:var(--card);overflow:hidden}
+.bar i{display:block;height:100%;background:var(--silver)}
+/* TikTok */
+.tt{border:1px solid var(--line);border-radius:14px;padding:14px;margin-bottom:10px;display:grid;gap:10px}
+.tt .top{display:flex;flex-wrap:wrap;justify-content:space-between;gap:4px 10px}
+.tt .top span{color:var(--mute);font-size:14px}
+.tt .steps{display:flex;flex-wrap:wrap;gap:6px}
+.tt .chip[disabled]{opacity:.4}
+.tt .note{margin:0}
+.ideas{display:grid;gap:8px}
+.ideas details{border:1px solid var(--line);border-radius:12px;padding:0 14px;background:var(--bg)}
+.ideas summary{min-height:48px;display:flex;align-items:center;font-weight:600;cursor:pointer}
+.ideas p{margin:0 0 12px;color:var(--mute)}
+.mini.film[aria-pressed=true]{background:#2a1530;border-color:#7a3a8a;color:#f0c8ff}
