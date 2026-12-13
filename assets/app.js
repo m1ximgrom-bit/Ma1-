@@ -67,7 +67,7 @@
 
   // Videos laufen nur, wenn sie zu sehen sind (und nicht bei "weniger Bewegung")
   const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
-  const vids = document.querySelectorAll('.reels video');
+  const vids = document.querySelectorAll('.reels video, .showreel video');
   vids.forEach(v => v.addEventListener('click', () => { v.paused ? v.play().catch(() => {}) : v.pause(); }));
   if (!still && 'IntersectionObserver' in window) {
     const vio = new IntersectionObserver(es => es.forEach(e => { e.isIntersecting ? e.target.play().catch(() => {}) : e.target.pause(); }), { threshold: .4 });

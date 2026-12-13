@@ -284,3 +284,7 @@ nav ul + .navlogin{margin-left:0}
 .socmini{display:flex;gap:10px;margin:4px 0 18px}
 .socmini a{display:grid;place-items:center;width:48px;height:48px;border-radius:14px;background:var(--card);border:1px solid var(--line);color:var(--ink)}
 .socmini svg{width:24px;height:24px}
+
+.showreel{max-width:380px;margin:0 auto 14px}
+.showreel video{width:100%;aspect-ratio:9/16;object-fit:cover;border-radius:18px;background:#1a1a1d;border:1px solid var(--line);display:block;cursor:pointer;box-shadow:0 20px 50px rgba(0,0,0,.45)}
+@media(min-width:861px){.showreel{margin:0 0 14px}}
