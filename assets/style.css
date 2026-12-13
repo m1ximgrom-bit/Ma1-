@@ -185,3 +185,10 @@ footer nav,footer .links{display:flex;flex-wrap:wrap;gap:16px;background:none;po
 .hfacts{list-style:none;padding:0;margin:36px 0 0;display:flex;flex-wrap:wrap;gap:12px 32px}
 .hfacts li{color:var(--mute);font-size:14px}
 .hfacts b{display:block;font-family:Playfair,Georgia,serif;font-weight:600;font-size:clamp(26px,3vw,34px);color:var(--ink);line-height:1.1}
+
+/* Eigene Termine des Kunden oben auf der Seite */
+.mine{background:#12301d;color:#d7f7e2;border-bottom:1px solid #1f4a2e}
+.mine .wrap{padding-top:14px;padding-bottom:14px}
+.mine .lbl{display:block;font-size:13px;text-transform:uppercase;letter-spacing:.08em;color:#8fdcaa;margin-bottom:4px}
+.mine .it{font-weight:600;font-size:17px;padding:2px 0}
+.mine .it small{display:block;font-weight:400;font-size:14px;color:#b9f0cb}

@@ -27,6 +27,31 @@
     }
   })();
 
+  // Eigene Termine: auf diesem Gerät gemerkt (Gäste) und aus dem Konto (eingeloggt)
+  const MINE_KEY = '78cuts_termine';
+  const mineStored = () => { try { return JSON.parse(localStorage.getItem(MINE_KEY)) || []; } catch (e) { return []; } };
+  const mineSave = list => { try { localStorage.setItem(MINE_KEY, JSON.stringify(list)); } catch (e) {} };
+  let mineAccount = [];
+  function renderMine(checked) {
+    const now = Date.now();
+    let list = mineStored().filter(x => new Date(x.at).getTime() > now - 3600000);
+    if (checked) list = list.filter(x => checked.has(x.id));
+    mineSave(list);
+    const seen = new Set(), all = [...mineAccount, ...list]
+      .filter(x => new Date(x.at).getTime() > now - 3600000 && !seen.has(x.id) && seen.add(x.id))
+      .sort((a, b) => a.at.localeCompare(b.at));
+    $('mine').hidden = !all.length;
+    $('mine').querySelector('.lbl').textContent = all.length > 1 ? 'Deine nächsten Termine' : 'Dein nächster Termin';
+    $('mineList').innerHTML = all.map(x => { const d = new Date(x.at);
+      return `<div class="it">${esc(U.dayLabel(U.dayKey(d), { weekday: 'long', day: 'numeric', month: 'long' }))}, ${esc(U.timeStr(d))} Uhr<small>${esc(x.service)}</small></div>`; }).join('');
+  }
+  function mineAdd(sl, s) {
+    const list = mineStored().filter(x => x.id !== sl.id);
+    list.push({ id: sl.id, at: U.toInstant(sl.day, sl.time).toISOString(), service: s.name });
+    mineSave(list); renderMine();
+  }
+  renderMine();
+
   // Kalendereintrag (.ics) für die gebuchte Zeit
   let lastBooking = null;
   $('ics').addEventListener('click', () => {
@@ -82,6 +107,7 @@
     U.show($('msg'), true, `Gebucht! ${s.name} am ${U.dayLabel(sl.day, { weekday: 'long', day: 'numeric', month: 'long' })} um ${sl.time} Uhr. Wir freuen uns auf dich.`);
     lastBooking = { day: sl.day, time: sl.time, name: s.name, min: s.min };
     $('ics').hidden = false;
+    mineAdd(sl, s);
     $('form').reset(); selSlot = null;
   }
 
@@ -112,6 +138,11 @@
   // Eingeloggte Kunden: Daten vorausfüllen, Buchung landet auf ihrer Stempelkarte
   sb.auth.getSession().then(async ({ data: { session } }) => {
     if (!session) return;
+    sb.from('bookings').select('slot_id,service,slots(starts_at)').eq('user_id', session.user.id).then(({ data }) => {
+      if (!data) return;
+      mineAccount = data.filter(b => b.slots).map(b => ({ id: b.slot_id, at: new Date(b.slots.starts_at).toISOString(), service: b.service }));
+      renderMine();
+    });
     $('stampHint').textContent = 'Angemeldet als ' + session.user.email + '. Für diesen Termin gibt es einen Stempel auf deiner Karte.';
     const { data } = await sb.from('profiles').select('name,phone').eq('user_id', session.user.id).maybeSingle();
     if (data) { if (!$('nm').value) $('nm').value = data.name || ''; if (!$('ph').value) $('ph').value = data.phone || ''; }
@@ -141,6 +172,14 @@
     }
     load();
   });
+
+  // Gemerkte Termine prüfen: vom Inhaber abgesagte (wieder freie) Zeiten verschwinden
+  (async () => {
+    const ids = mineStored().map(x => x.id);
+    if (!ids.length) return;
+    const { data, error } = await sb.from('slots').select('id').in('id', ids).eq('booked', true);
+    if (!error && data) renderMine(new Set(data.map(r => r.id)));
+  })();
 
   load();
   setInterval(load, 60000);
