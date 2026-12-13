@@ -241,3 +241,48 @@ grant execute on function public.book_slots(uuid[], text, text, text, text) to a
 -- notify_new_booking (siehe oben) überspringt group_pos > 1 und nennt die Personenzahl im Titel:
 --   if new.group_pos > 1 then return new; end if;
 --   'title', ... || case when new.group_size > 1 then ' · ' || new.group_size || ' Personen' else '' end
+
+-- ============ Private Kunden-Notizen und Termine verschieben ============
+create table if not exists public.customer_notes (
+  phone_key text primary key,
+  note text not null default '',
+  updated_at timestamptz not null default now()
+);
+alter table public.customer_notes enable row level security;
+drop policy if exists "notizen inhaber" on public.customer_notes;
+create policy "notizen inhaber" on public.customer_notes for all to authenticated
+  using (public.is_admin()) with check (public.is_admin());
+grant select, insert, update, delete on public.customer_notes to authenticated;
+
+alter table public.bookings add column if not exists moved_from timestamptz;
+alter table public.bookings add column if not exists moved_from_slot uuid;
+
+create or replace function public.move_booking(p_booking uuid, p_new_slot uuid) returns void
+language plpgsql security definer set search_path = public as $$
+declare
+  v_old uuid;
+  v_old_at timestamptz;
+begin
+  if not public.is_admin() then raise exception 'forbidden'; end if;
+  select b.slot_id, s.starts_at into v_old, v_old_at
+    from bookings b join slots s on s.id = b.slot_id where b.id = p_booking;
+  if not found then raise exception 'notfound'; end if;
+  update slots set booked = true where id = p_new_slot and not booked and starts_at > now();
+  if not found then raise exception 'taken'; end if;
+  update bookings set slot_id = p_new_slot, moved_from = v_old_at, moved_from_slot = v_old where id = p_booking;
+  update slots set booked = false where id = v_old;
+end;
+$$;
+revoke all on function public.move_booking(uuid, uuid) from public;
+grant execute on function public.move_booking(uuid, uuid) to authenticated;
+
+-- Gäste ohne Konto: neue Zeit eines verschobenen Termins (nur Zeiten, keine Kundendaten)
+create or replace function public.moved_bookings(p_slots uuid[])
+returns table (old_slot uuid, new_slot uuid, starts_at timestamptz)
+language sql stable security definer set search_path = public as $$
+  select b.moved_from_slot, b.slot_id, s.starts_at
+  from bookings b join slots s on s.id = b.slot_id
+  where b.moved_from_slot = any(p_slots[1:10]);
+$$;
+revoke all on function public.moved_bookings(uuid[]) from public;
+grant execute on function public.moved_bookings(uuid[]) to anon, authenticated;

@@ -3,7 +3,11 @@
   const { $, esc, pad } = U;
   if (!U.configured()) { $('setup').hidden = false; return; }
   const sb = U.client();
-  let slots = [], stampCount = {}, bookings = [], ovDay = null;
+  let slots = [], stampCount = {}, bookings = [], ovDay = null, notes = {};
+  // Telefonnummer als Schlüssel für Notizen: nur Ziffern, +49/0049 wie 0
+  const pkey = ph => { let d = String(ph || '').replace(/\D/g, ''); if (d.startsWith('0049')) d = '0' + d.slice(4); else if (d.startsWith('49') && d.length > 10) d = '0' + d.slice(2); return d; };
+  const noteHtml = ph => notes[pkey(ph)] ? `<span class="cnote">📝 ${esc(notes[pkey(ph)])}</span>` : '';
+  const when = iso => { const d = new Date(iso); return U.dayLabel(U.dayKey(d), { weekday: 'short', day: 'numeric', month: 'numeric' }) + ' ' + U.timeStr(d); };
 
   async function start() {
     const { data: { session } } = await sb.auth.getSession();
@@ -30,12 +34,14 @@
 
   async function load() {
     const from = U.toInstant(U.dayKey(new Date()), '00:00').toISOString();
-    const [s, b, st, rw] = await Promise.all([
+    const [s, b, st, rw, cn] = await Promise.all([
       sb.from('slots').select('id,starts_at,booked').gte('starts_at', from).order('starts_at'),
-      sb.from('bookings').select('id,slot_id,service,name,phone,note,user_id,done,group_size,group_pos,slots(starts_at)'),
+      sb.from('bookings').select('id,slot_id,service,name,phone,note,user_id,done,group_size,group_pos,moved_from,slots(starts_at)'),
       sb.from('stamps').select('user_id'),
-      sb.from('rewards').select('user_id')
+      sb.from('rewards').select('user_id'),
+      sb.from('customer_notes').select('phone_key,note')
     ]);
+    notes = {}; (cn.data || []).forEach(x => { if (x.note) notes[x.phone_key] = x.note; });
     stampCount = {};
     (st.data || []).forEach(x => { stampCount[x.user_id] = (stampCount[x.user_id] || 0) + 1; });
     (rw.data || []).forEach(x => { stampCount[x.user_id] = (stampCount[x.user_id] || 0) - window.CONFIG.STAMPS_NEEDED; });
@@ -53,9 +59,11 @@
       const acts = [
         x.done ? '<span class="badge">erledigt</span>' : `<button type="button" data-done="${esc(x.id)}" data-user="${esc(x.user_id || '')}">Erledigt${x.user_id ? ' + Stempel' : ''}</button>`,
         x.user_id && cur >= need ? `<button type="button" data-reward="${esc(x.user_id)}">Gratis-Schnitt einlösen</button>` : '',
+        `<button type="button" data-note="${esc(x.id)}">Notiz</button>`,
+        x.done ? '' : `<button type="button" data-move="${esc(x.id)}">Verschieben</button>`,
         x.done ? '' : `<button type="button" data-cancel="${esc(x.id)}" data-slot="${esc(x.slot_id)}">Stornieren</button>`
       ].join('');
-      return `<div class="bk"><div><b>${esc(U.dayLabel(U.dayKey(d), { weekday: 'short', day: 'numeric', month: 'short' }))}, ${esc(U.timeStr(d))} Uhr · ${esc(x.service)}${x.group_size > 1 ? ` · Person ${esc(x.group_pos)}/${esc(x.group_size)}` : ''}</b>${esc(x.name)}${card} · <a href="tel:${esc(x.phone.replace(/[^\d+]/g, ''))}">${esc(x.phone)}</a>${x.note ? ' · ' + esc(x.note) : ''}</div><div class="acts">${acts}</div></div>`;
+      return `<div class="bk"><div><b>${esc(U.dayLabel(U.dayKey(d), { weekday: 'short', day: 'numeric', month: 'short' }))}, ${esc(U.timeStr(d))} Uhr · ${esc(x.service)}${x.group_size > 1 ? ` · Person ${esc(x.group_pos)}/${esc(x.group_size)}` : ''}</b>${esc(x.name)}${card} · <a href="tel:${esc(x.phone.replace(/[^\d+]/g, ''))}">${esc(x.phone)}</a>${x.note ? ' · ' + esc(x.note) : ''}${x.moved_from ? `<span class="badge">verschoben, vorher ${esc(when(x.moved_from))}</span>` : ''}${noteHtml(x.phone)}</div><div class="acts">${acts}</div><div class="edit" hidden></div></div>`;
     }).join('') : '<p class="empty">Noch keine kommenden Buchungen.</p>';
   }
 
@@ -88,7 +96,7 @@
         return `<div class="ag${past || x.done ? ' past' : ''}"><time>${esc(s.time)}<small>bis ${esc(end)}</small></time><div>
           <b>${esc(x.name)}</b>${x.group_size > 1 ? ` <span class="badge">Person ${esc(x.group_pos)}/${esc(x.group_size)}</span>` : ''}${x.done ? ' <span class="badge">erledigt</span>' : ''}
           <span class="sv${bart ? ' bart' : ''}">${bart ? 'Haarschnitt + Bart' : esc(x.service)} · ${esc(sv.price)} €</span>
-          <a href="tel:${esc(x.phone.replace(/[^\d+]/g, ''))}">${esc(x.phone)}</a>${x.note ? `<em>„${esc(x.note)}“</em>` : ''}</div></div>`;
+          <a href="tel:${esc(x.phone.replace(/[^\d+]/g, ''))}">${esc(x.phone)}</a>${x.note ? `<em>„${esc(x.note)}“</em>` : ''}${x.moved_from ? '<span class="badge">verschoben</span>' : ''}${noteHtml(x.phone)}</div></div>`;
       }).join('');
   }
   $('ovDays').addEventListener('click', e => { const b = e.target.closest('[data-ov]'); if (!b) return; ovDay = b.dataset.ov; renderOverview(); });
@@ -154,6 +162,36 @@
     load();
   });
   $('oBookings').addEventListener('click', async e => {
+    const nb = e.target.closest('[data-note]'), mv = e.target.closest('[data-move]');
+    if (nb || mv) {
+      const x = bookings.find(y => y.id === (nb || mv).dataset[nb ? 'note' : 'move']), ed = (nb || mv).closest('.bk').querySelector('.edit');
+      if (!ed.hidden && ed.dataset.kind === (nb ? 'note' : 'move')) { ed.hidden = true; return; }
+      ed.hidden = false; ed.dataset.kind = nb ? 'note' : 'move';
+      if (nb) {
+        ed.innerHTML = `<label class="f">Private Notiz zu ${esc(x.name)} (sieht nur du, gilt für alle Termine mit dieser Nummer)</label><textarea rows="3" maxlength="1000">${esc(notes[pkey(x.phone)] || '')}</textarea><button type="button" data-savenote="${esc(pkey(x.phone))}">Notiz speichern</button>`;
+      } else {
+        const free = slots.filter(s => !s.booked && s.at > Date.now()).sort((a, b) => a.at - b.at);
+        ed.innerHTML = free.length ? `<label class="f">Neue Zeit für ${esc(x.name)}</label><select>${free.map(s => `<option value="${esc(s.id)}">${esc(U.dayLabel(s.day, { weekday: 'short', day: 'numeric', month: 'numeric' }))} · ${esc(s.time)} Uhr</option>`).join('')}</select><button type="button" data-savemove="${esc(x.id)}">Verschieben</button><p class="note">Ist der Kunde angemeldet oder hat auf diesem Handy gebucht, sieht er die neue Zeit auf der Website. Ruf ihn trotzdem kurz an.</p>`
+          : '<p class="note">Es gibt gerade keine freien Zeiten. Lege zuerst neue Zeiten an.</p>';
+      }
+      return;
+    }
+    const sn = e.target.closest('[data-savenote]');
+    if (sn) {
+      const text = sn.parentElement.querySelector('textarea').value.trim();
+      const { error } = text
+        ? await sb.from('customer_notes').upsert({ phone_key: sn.dataset.savenote, note: text, updated_at: new Date().toISOString() })
+        : await sb.from('customer_notes').delete().eq('phone_key', sn.dataset.savenote);
+      U.show($('oMsg'), !error, error ? 'Notiz speichern hat nicht geklappt.' : 'Notiz gespeichert.');
+      return load();
+    }
+    const sm = e.target.closest('[data-savemove]');
+    if (sm) {
+      sm.disabled = true;
+      const { error } = await sb.rpc('move_booking', { p_booking: sm.dataset.savemove, p_new_slot: sm.parentElement.querySelector('select').value });
+      U.show($('oMsg'), !error, error ? (/taken/.test(error.message) ? 'Diese Zeit ist inzwischen vergeben.' : 'Verschieben hat nicht geklappt.') : 'Termin verschoben.');
+      return load();
+    }
     const dn = e.target.closest('[data-done]');
     if (dn) {
       dn.disabled = true;

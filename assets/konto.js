@@ -53,13 +53,13 @@
       sb.from('stamps').select('id', { count: 'exact', head: true }).eq('user_id', user.id),
       sb.from('rewards').select('id', { count: 'exact', head: true }).eq('user_id', user.id),
       sb.from('profiles').select('name,phone').eq('user_id', user.id).maybeSingle(),
-      sb.from('bookings').select('service,slots(starts_at)').eq('user_id', user.id)
+      sb.from('bookings').select('service,moved_from,slots(starts_at)').eq('user_id', user.id)
     ]);
     renderCard(st.count || 0, rw.count || 0);
     if (pr.data) { $('pn').value = pr.data.name || ''; $('pp').value = pr.data.phone || ''; }
     const now = new Date();
     const up = (bk.data || []).filter(b => b.slots && new Date(b.slots.starts_at) > now).sort((a, b) => a.slots.starts_at.localeCompare(b.slots.starts_at));
-    $('myB').innerHTML = up.length ? up.map(b => { const d = new Date(b.slots.starts_at); return `<div class="bk"><div><b>${esc(U.dayLabel(U.dayKey(d), { weekday: 'long', day: 'numeric', month: 'long' }))}, ${esc(U.timeStr(d))} Uhr</b>${esc(b.service)}</div></div>`; }).join('')
+    $('myB').innerHTML = up.length ? up.map(b => { const d = new Date(b.slots.starts_at); return `<div class="bk"><div><b>${esc(U.dayLabel(U.dayKey(d), { weekday: 'long', day: 'numeric', month: 'long' }))}, ${esc(U.timeStr(d))} Uhr</b>${esc(b.service)}${b.moved_from ? `<span class="badge">Vom Barber verschoben, vorher ${esc(U.dayLabel(U.dayKey(new Date(b.moved_from)), { weekday: 'short', day: 'numeric', month: 'numeric' }))} ${esc(U.timeStr(new Date(b.moved_from)))} Uhr</span>` : ''}</div></div>`; }).join('')
       : '<p class="empty">Keine kommenden Termine.</p>';
   }
 

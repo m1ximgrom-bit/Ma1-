@@ -43,7 +43,7 @@
     $('mine').hidden = !all.length;
     $('mine').querySelector('.lbl').textContent = all.length > 1 ? 'Deine nächsten Termine' : 'Dein nächster Termin';
     $('mineList').innerHTML = all.map(x => { const d = new Date(x.at);
-      return `<div class="it">${esc(U.dayLabel(U.dayKey(d), { weekday: 'long', day: 'numeric', month: 'long' }))}, ${esc(U.timeStr(d))} Uhr<small>${esc(x.service)}</small></div>`; }).join('');
+      return `<div class="it">${x.moved ? '<span class="mv">Verschoben auf</span> ' : ''}${esc(U.dayLabel(U.dayKey(d), { weekday: 'long', day: 'numeric', month: 'long' }))}, ${esc(U.timeStr(d))} Uhr<small>${esc(x.service)}${x.moved ? ' · vorher ' + esc(U.dayLabel(U.dayKey(new Date(x.moved)), { weekday: 'short', day: 'numeric', month: 'numeric' })) + ' ' + esc(U.timeStr(new Date(x.moved))) + ' Uhr' : ''}</small></div>`; }).join('');
   }
   function mineAdd(sl, s) {
     const list = mineStored().filter(x => x.id !== sl.id);
@@ -163,9 +163,9 @@
   // Eingeloggte Kunden: Daten vorausfüllen, Buchung landet auf ihrer Stempelkarte
   sb.auth.getSession().then(async ({ data: { session } }) => {
     if (!session) return;
-    sb.from('bookings').select('slot_id,service,group_size,slots(starts_at)').eq('user_id', session.user.id).then(({ data }) => {
+    sb.from('bookings').select('slot_id,service,group_size,moved_from,slots(starts_at)').eq('user_id', session.user.id).then(({ data }) => {
       if (!data) return;
-      mineAccount = data.filter(b => b.slots).map(b => ({ id: b.slot_id, at: new Date(b.slots.starts_at).toISOString(), service: b.service + (b.group_size > 1 ? ` für ${b.group_size} Personen` : '') }));
+      mineAccount = data.filter(b => b.slots).map(b => ({ id: b.slot_id, at: new Date(b.slots.starts_at).toISOString(), service: b.service + (b.group_size > 1 ? ` für ${b.group_size} Personen` : ''), moved: b.moved_from }));
       renderMine();
     });
     $('stampHint').textContent = 'Angemeldet als ' + session.user.email + '. Für diesen Termin gibt es einen Stempel auf deiner Karte.';
@@ -203,8 +203,15 @@
 
   // Gemerkte Termine prüfen: vom Inhaber abgesagte (wieder freie) Zeiten verschwinden
   (async () => {
-    const ids = mineStored().map(x => x.id);
-    if (!ids.length) return;
+    let stored = mineStored();
+    if (!stored.length) return;
+    // Vom Inhaber verschoben? Dann neue Zeit übernehmen
+    const mv = await sb.rpc('moved_bookings', { p_slots: stored.map(x => x.id) });
+    if (!mv.error && mv.data && mv.data.length) {
+      stored = stored.map(x => { const m = mv.data.find(r => r.old_slot === x.id); return m ? { ...x, id: m.new_slot, moved: x.at, at: new Date(m.starts_at).toISOString() } : x; });
+      mineSave(stored);
+    }
+    const ids = stored.map(x => x.id);
     const { data, error } = await sb.from('slots').select('id').in('id', ids).eq('booked', true);
     if (!error && data) renderMine(new Set(data.map(r => r.id)));
   })();
