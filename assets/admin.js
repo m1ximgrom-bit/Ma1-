@@ -10,7 +10,14 @@
     $('loginView').hidden = !!session;
     $('ownView').hidden = !session;
     $('logout').hidden = !session;
-    if (session) { $('oDate').value = $('oDate').value || U.dayKey(new Date()); load(); }
+    if (!session) return;
+    // Angemeldet, aber kein Inhaber-Konto? Dann klar sagen statt leerer Listen
+    const { data: isAdmin } = await sb.rpc('is_admin');
+    if (isAdmin !== true) {
+      $('ownView').hidden = true; $('loginView').hidden = false;
+      return U.show($('lMsg'), false, `Du bist gerade mit ${session.user.email} angemeldet. Das ist kein Inhaber-Konto. Tippe oben auf „Abmelden“ und melde dich mit deiner Inhaber-E-Mail an.`);
+    }
+    $('oDate').value = $('oDate').value || U.dayKey(new Date()); load();
   }
 
   $('loginForm').addEventListener('submit', async e => {
