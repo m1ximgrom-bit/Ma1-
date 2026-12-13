@@ -45,3 +45,7 @@ Ab dann kommt bei jeder Buchung sofort eine Push-Nachricht mit Uhrzeit, Leistung
 ## Als Inhaber anmelden
 
 Auf der fertigen Website unten in der Fußzeile auf **Inhaber** tippen (oder `/admin` aufrufen) und mit der E-Mail und dem Passwort anmelden, die du in Supabase unter *Authentication > Users* angelegt hast. Tipp: Die Seite auf dem Handy über „Zum Home-Bildschirm“ speichern.
+
+## Privat-Modus (noch nicht bei Google)
+
+Solange die Seite privat ist, verhindern `robots.txt` und der Header `X-Robots-Tag` in `vercel.json`, dass Suchmaschinen sie aufnehmen. Zum Öffentlich-Machen: in `robots.txt` die Zeile `Disallow: /` durch `Allow: /` ersetzen und den `X-Robots-Tag`-Eintrag aus `vercel.json` löschen.
