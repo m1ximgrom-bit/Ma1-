@@ -99,13 +99,13 @@
     $('ovAgenda').innerHTML = !ovDay ? '<p class="empty">Noch keine Zeiten angelegt.</p>'
       : `<h3>${esc(U.dayLabel(ovDay, { weekday: 'long', day: 'numeric', month: 'long' }))}</h3>` + list.map(s => {
         const x = byslot[s.id], past = s.at + 45 * 60000 < Date.now();
-        if (!x) return `<div class="ag free${past ? ' past' : ''}"><time>${esc(s.time)}</time><div>frei</div></div>`;
+        if (!x) return `<div class="ag free${past ? ' past' : ''}"><time>${esc(s.time)}</time><div>frei${past ? '' : ` <button type="button" class="mini" data-delslot="${esc(s.id)}">Zeit entfernen</button>`}</div></div>`;
         const sv = svcOf(x.service), end = U.timeStr(new Date(s.at + sv.min * 60000)), bart = /bart/i.test(x.service);
         return `<div class="ag${past || x.done ? ' past' : ''}"><time>${esc(s.time)}<small>bis ${esc(end)}</small></time><div>
           <b>${esc(x.name)}</b>${x.group_size > 1 ? ` <span class="badge">Person ${esc(x.group_pos)}/${esc(x.group_size)}</span>` : ''}${x.done ? ' <span class="badge">erledigt</span>' : ''}
           <span class="sv${bart ? ' bart' : ''}">${bart ? 'Haarschnitt + Bart' : esc(x.service)} · ${esc(priceOf(x))} €${x.price != null ? ' (angepasst)' : ''}</span>
           <a href="tel:${esc(x.phone.replace(/[^\d+]/g, ''))}">${esc(x.phone)}</a>${x.note ? `<em>„${esc(x.note)}“</em>` : ''}${x.moved_from ? '<span class="badge">verschoben</span>' : ''}${noteHtml(x.phone)}
-          <div class="quick">${x.done ? '<span class="donemark">✓ Fertig' + (x.user_id ? ', Stempel vergeben' : '') + '</span>' : `<button type="button" class="donebtn" data-done="${esc(x.id)}" data-user="${esc(x.user_id || '')}">✓ Fertig${x.user_id ? ' + Stempel' : ''}</button>`}<button type="button" class="tgl" data-tgl>Bearbeiten</button></div>
+          <div class="quick"> ${x.done ? '<span class="donemark">✓ Fertig' + (x.user_id ? ', Stempel vergeben' : '') + '</span>' + `<button type="button" class="mini" data-undone="${esc(x.id)}">${x.user_id ? 'Stempel zurücknehmen' : 'Doch nicht fertig'}</button>` : `<button type="button" class="donebtn" data-done="${esc(x.id)}" data-user="${esc(x.user_id || '')}">✓ Fertig${x.user_id ? ' + Stempel' : ''}</button>`}<button type="button" class="tgl" data-tgl>Bearbeiten</button><button type="button" class="mini del" data-cancel="${esc(x.id)}" data-slot="${esc(x.slot_id)}">Termin löschen</button></div>
           ${!x.done && !x.user_id && x.group_pos === 1 ? '<span class="nostamp">Kein Konto, daher kein Stempel möglich</span>' : ''}<div class="acts" hidden>${actsHtml(x)}</div><div class="edit" hidden></div></div></div>`;
       }).join('');
   }
@@ -121,12 +121,13 @@
       const dots = Array.from({ length: need }, (_, i) => `<i class="${i < shown ? 'on' : ''}"></i>`).join('') + `<i class="gift${cur >= need ? ' on' : ''}"></i>`;
       return `<div class="cu"><div class="top"><b>${esc(c.name || c.email)}</b><span class="since">Kunde seit ${esc(date(c.member_since))}</span></div>
         <div class="meta">${c.name ? esc(c.email) + ' · ' : ''}${c.phone ? `<a href="tel:${esc(String(c.phone).replace(/[^\d+]/g, ''))}">${esc(c.phone)}</a>` : 'keine Telefonnummer'}</div>
-        <div class="card"><span class="dots">${dots}</span><span>${shown}/${need} Stempel${cur >= need ? ' · <b class="ready">Gratis-Schnitt fällig</b>' : ''}</span></div>
+        <div class="card"><span class="dots">${dots}</span><span>${shown}/${need} Stempel${cur >= need ? ' · <b class="ready">Gratis-Schnitt fällig</b>' : ''}</span>${cur > 0 ? `<button type="button" class="mini" data-minus="${esc(c.user_id)}">− 1 Stempel</button>` : ''}</div>
         <div class="meta">${esc(c.visits)} Besuch${c.visits == 1 ? '' : 'e'} · ${esc(c.rewards)}× gratis eingelöst${c.next_booking ? ' · nächster Termin ' + esc(when(c.next_booking)) + ' Uhr' : ''}${c.last_login ? ' · zuletzt angemeldet ' + esc(date(c.last_login)) : ''}</div>
         ${noteHtml(c.phone)}</div>`;
     }).join('');
   }
   $('cuSearch').addEventListener('input', renderCustomers);
+  $('cuList').addEventListener('click', e => onAct(e));
 
   $('ovDays').addEventListener('click', e => { const b = e.target.closest('[data-ov]'); if (!b) return; ovDay = b.dataset.ov; renderOverview(); });
 
@@ -198,6 +199,31 @@
   });
   $('oBookings').addEventListener('click', e => onAct(e));
   async function onAct(e) {
+    const ud = e.target.closest('[data-undone]');
+    if (ud) {
+      if (ud.dataset.sure !== '1') { ud.dataset.sure = '1'; ud.textContent = 'Wirklich zurücknehmen?'; return; }
+      const r1 = await sb.from('stamps').delete().eq('booking_id', ud.dataset.undone);
+      const r2 = r1.error ? r1 : await sb.from('bookings').update({ done: false }).eq('id', ud.dataset.undone);
+      U.show($('oMsg'), !r2.error, r2.error ? 'Zurücknehmen hat nicht geklappt.' : 'Zurückgenommen.');
+      return load();
+    }
+    const mi = e.target.closest('[data-minus]');
+    if (mi) {
+      if (mi.dataset.sure !== '1') { mi.dataset.sure = '1'; mi.textContent = 'Wirklich 1 Stempel weg?'; return; }
+      const { data } = await sb.from('stamps').select('id,booking_id').eq('user_id', mi.dataset.minus).order('created_at', { ascending: false }).limit(1);
+      if (data && data[0]) {
+        await sb.from('stamps').delete().eq('id', data[0].id);
+        if (data[0].booking_id) await sb.from('bookings').update({ done: false }).eq('id', data[0].booking_id);
+      }
+      return load();
+    }
+    const ds = e.target.closest('[data-delslot]');
+    if (ds) {
+      if (ds.dataset.sure !== '1') { ds.dataset.sure = '1'; ds.textContent = 'Wirklich entfernen?'; return; }
+      const { error } = await sb.from('slots').delete().eq('id', ds.dataset.delslot).eq('booked', false);
+      if (error) U.show($('oMsg'), false, 'Entfernen hat nicht geklappt.');
+      return load();
+    }
     const pb = e.target.closest('[data-price]');
     if (pb) {
       const x = bookings.find(y => y.id === pb.dataset.price), ed = pb.closest('.bk,.ag').querySelector('.edit');
@@ -261,7 +287,7 @@
       return load();
     }
     const b = e.target.closest('[data-cancel]'); if (!b) return;
-    if (b.dataset.sure !== '1') { b.dataset.sure = '1'; b.textContent = 'Wirklich stornieren?'; return; }
+    if (b.dataset.sure !== '1') { b.dataset.sure = '1'; b.textContent = /löschen/.test(b.textContent) ? 'Wirklich löschen?' : 'Wirklich stornieren?'; return; }
     const r1 = await sb.from('bookings').delete().eq('id', b.dataset.cancel);
     const r2 = r1.error ? r1 : await sb.from('slots').update({ booked: false }).eq('id', b.dataset.slot);
     if (r2.error) U.show($('oMsg'), false, 'Stornieren hat nicht geklappt.');

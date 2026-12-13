@@ -257,3 +257,8 @@ nav ul + .navlogin{margin-left:0}
 .ag .donebtn{min-height:44px;padding:0 18px;border-radius:10px;border:0;background:#2f9e5b;color:#fff;font-weight:700;font-size:16px}
 .ag .donemark{display:inline-flex;align-items:center;min-height:36px;padding:0 12px;border-radius:10px;background:#12301d;color:#b9f0cb;font-weight:600}
 .ag .nostamp{flex-basis:100%;font-size:12px;color:var(--mute)}
+
+.mini{min-height:36px;padding:0 12px;border-radius:8px;border:1px solid #4a4a50;background:var(--bg);color:var(--ink);font-size:14px}
+.mini.del{color:#ffb3b3;border-color:#5a2a2e}
+.ag.free .mini{margin-left:8px}
+.cu .mini{margin-left:auto}
