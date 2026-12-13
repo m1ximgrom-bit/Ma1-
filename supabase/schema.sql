@@ -189,5 +189,13 @@ create trigger on_new_booking after insert on public.bookings
 -- insert into public.notify_config (ntfy_topic) values ('DEIN-GEHEIMES-THEMA')
 --   on conflict (id) do update set ntfy_topic = excluded.ntfy_topic;
 
+-- Zugriffsrechte für die Website (Zeilen-Regeln oben schützen die Daten weiterhin)
+grant usage on schema public to anon, authenticated;
+grant select on public.slots to anon, authenticated;
+grant insert, update, delete on public.slots to authenticated;
+grant select, insert, update, delete on public.bookings, public.profiles, public.stamps, public.rewards to authenticated;
+grant select on public.admins to authenticated;
+grant execute on function public.is_admin() to anon, authenticated;
+
 -- Inhaber, der den Inhaber-Bereich nutzen darf
 insert into public.admins (email) values ('m1ximgrom@gmail.com') on conflict do nothing;

@@ -121,7 +121,7 @@
     const until = U.toInstant(days[days.length - 1], '23:59');
     const { data, error } = await sb.from('slots').select('id,starts_at').eq('booked', false)
       .gt('starts_at', new Date().toISOString()).lte('starts_at', until.toISOString()).order('starts_at');
-    if (error) { $('times').innerHTML = '<p class="empty">Termine konnten nicht geladen werden. Bitte ruf uns an.</p>'; return; }
+    if (error) { $('times').innerHTML = '<p class="empty">Termine konnten nicht geladen werden. Bitte ruf uns an.</p><p class="note">' + esc(error.message || error.code || '') + '</p>'; console.error(error); return; }
     slots = data.map(r => { const d = new Date(r.starts_at); return { id: r.id, day: U.dayKey(d), time: U.timeStr(d) }; });
     renderDays();
   }
