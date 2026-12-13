@@ -25,7 +25,7 @@
     const from = U.toInstant(U.dayKey(new Date()), '00:00').toISOString();
     const [s, b, st, rw] = await Promise.all([
       sb.from('slots').select('id,starts_at,booked').gte('starts_at', from).order('starts_at'),
-      sb.from('bookings').select('id,slot_id,service,name,phone,note,user_id,done,slots(starts_at)'),
+      sb.from('bookings').select('id,slot_id,service,name,phone,note,user_id,done,group_size,group_pos,slots(starts_at)'),
       sb.from('stamps').select('user_id'),
       sb.from('rewards').select('user_id')
     ]);
@@ -46,7 +46,7 @@
         x.user_id && cur >= need ? `<button type="button" data-reward="${esc(x.user_id)}">Gratis-Schnitt einlösen</button>` : '',
         x.done ? '' : `<button type="button" data-cancel="${esc(x.id)}" data-slot="${esc(x.slot_id)}">Stornieren</button>`
       ].join('');
-      return `<div class="bk"><div><b>${esc(U.dayLabel(U.dayKey(d), { weekday: 'short', day: 'numeric', month: 'short' }))}, ${esc(U.timeStr(d))} Uhr · ${esc(x.service)}</b>${esc(x.name)}${card} · <a href="tel:${esc(x.phone.replace(/[^\d+]/g, ''))}">${esc(x.phone)}</a>${x.note ? ' · ' + esc(x.note) : ''}</div><div class="acts">${acts}</div></div>`;
+      return `<div class="bk"><div><b>${esc(U.dayLabel(U.dayKey(d), { weekday: 'short', day: 'numeric', month: 'short' }))}, ${esc(U.timeStr(d))} Uhr · ${esc(x.service)}${x.group_size > 1 ? ` · Person ${esc(x.group_pos)}/${esc(x.group_size)}` : ''}</b>${esc(x.name)}${card} · <a href="tel:${esc(x.phone.replace(/[^\d+]/g, ''))}">${esc(x.phone)}</a>${x.note ? ' · ' + esc(x.note) : ''}</div><div class="acts">${acts}</div></div>`;
     }).join('') : '<p class="empty">Noch keine kommenden Buchungen.</p>';
   }
 

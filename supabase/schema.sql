@@ -199,3 +199,45 @@ grant execute on function public.is_admin() to anon, authenticated;
 
 -- Inhaber, der den Inhaber-Bereich nutzen darf
 insert into public.admins (email) values ('m1ximgrom@gmail.com') on conflict do nothing;
+
+-- ============ Gruppenbuchung (mehrere Personen hintereinander) ============
+alter table public.bookings add column if not exists group_size int not null default 1;
+alter table public.bookings add column if not exists group_pos int not null default 1;
+
+create or replace function public.book_slots(
+  p_slots uuid[], p_service text, p_name text, p_phone text, p_note text default ''
+) returns void
+language plpgsql security definer set search_path = public as $$
+declare
+  n int := coalesce(array_length(p_slots, 1), 0);
+  i int;
+  v_at timestamptz;
+  v_prev timestamptz;
+begin
+  if n < 1 or n > 3 or (select count(distinct x) from unnest(p_slots) x) <> n then
+    raise exception 'invalid';
+  end if;
+  if length(trim(coalesce(p_name, ''))) < 2 or length(trim(coalesce(p_phone, ''))) < 5 then
+    raise exception 'invalid';
+  end if;
+  for i in 1..n loop
+    update slots set booked = true
+      where id = p_slots[i] and not booked and starts_at > now()
+      returning starts_at into v_at;
+    if not found then raise exception 'taken'; end if;
+    if i > 1 and (v_at <= v_prev or v_at > v_prev + interval '60 minutes') then
+      raise exception 'invalid';
+    end if;
+    v_prev := v_at;
+    insert into bookings (slot_id, service, name, phone, note, user_id, group_size, group_pos)
+      values (p_slots[i], left(trim(p_service), 80), left(trim(p_name), 80),
+              left(trim(p_phone), 40), left(trim(coalesce(p_note, '')), 300),
+              case when i = 1 then auth.uid() end, n, i);
+  end loop;
+end;
+$$;
+revoke all on function public.book_slots(uuid[], text, text, text, text) from public;
+grant execute on function public.book_slots(uuid[], text, text, text, text) to anon, authenticated;
+-- notify_new_booking (siehe oben) überspringt group_pos > 1 und nennt die Personenzahl im Titel:
+--   if new.group_pos > 1 then return new; end if;
+--   'title', ... || case when new.group_size > 1 then ' · ' || new.group_size || ' Personen' else '' end
