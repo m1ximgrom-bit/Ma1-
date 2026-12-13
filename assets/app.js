@@ -8,20 +8,22 @@
   const wd = (new Date().getDay() + 6) % 7;
   $('hours').innerHTML = C.HOURS.map((h, i) => h[2] ? '' : `<div class="${i === wd ? 'today' : ''}"><span>${esc(h[0])}</span><span>${esc(h[1])}</span></div>`).join('');
 
+  // Öffnungszeiten eines Tages als Zeitfenster: "14:00 – 17:10 · 19:45 – 23:00"
+  const ranges = txt => [...String(txt).matchAll(/(\d\d:\d\d)\s*[–-]\s*(\d\d:\d\d)/g)].map(m => [m[1], m[2]]);
+
   // Jetzt geöffnet?
   (function () {
     const now = new Date(), t = U.timeStr(now);
     const idx = (new Date(U.dayKey(now) + 'T12:00:00Z').getUTCDay() + 6) % 7;
-    const m = /(\d\d:\d\d)\s*[–-]\s*(\d\d:\d\d)/.exec(C.HOURS[idx][1]);
-    const el = $('openNow');
-    if (m && t >= m[1] && t < m[2]) el.textContent = 'Heute geöffnet bis ' + m[2] + ' Uhr';
-    else {
-      el.classList.add('closed');
-      for (let i = 1; i <= 7; i++) {
-        const j = (idx + i) % 7, n = /(\d\d:\d\d)/.exec(C.HOURS[j][1]);
-        if (m && t < m[1] && i === 1) { el.textContent = 'Heute ab ' + m[1] + ' Uhr geöffnet'; break; }
-        if (n) { el.textContent = 'Gerade geschlossen · ' + (i === 1 ? 'morgen' : C.HOURS[j][0]) + ' ab ' + n[1] + ' Uhr'; break; }
-      }
+    const today = ranges(C.HOURS[idx][1]), el = $('openNow');
+    const cur = today.find(r => t >= r[0] && t < r[1]);
+    if (cur) { el.textContent = 'Jetzt geöffnet bis ' + cur[1] + ' Uhr'; return; }
+    el.classList.add('closed');
+    const later = today.find(r => t < r[0]);
+    if (later) { el.textContent = 'Heute ab ' + later[0] + ' Uhr geöffnet'; return; }
+    for (let i = 1; i <= 7; i++) {
+      const j = (idx + i) % 7, r = ranges(C.HOURS[j][1])[0];
+      if (r) { el.textContent = 'Gerade geschlossen · ' + (i === 1 ? 'morgen' : C.HOURS[j][0]) + ' ab ' + r[0] + ' Uhr'; break; }
     }
   })();
 
@@ -89,8 +91,8 @@
     const nowT = Date.now();
     days.forEach((d, i) => {
       const idx = (new Date(d + 'T12:00:00Z').getUTCDay() + 6) % 7;
-      const m = /(\d\d):(\d\d)\s*[–-]\s*(\d\d):(\d\d)/.exec(C.HOURS[idx][1]); if (!m) return;
-      for (let t = +m[1] * 60 + +m[2]; t + 45 <= +m[3] * 60 + +m[4]; t += 45) {
+      const min = x => +x.slice(0, 2) * 60 + +x.slice(3);
+      for (const [from, to] of ranges(C.HOURS[idx][1])) for (let t = min(from); t + 45 <= min(to); t += 45) {
         const time = U.pad(Math.floor(t / 60)) + ':' + U.pad(t % 60);
         if ((i * 7 + t) % 3 === 0 || U.toInstant(d, time).getTime() < nowT) continue;
         slots.push({ id: d + '_' + time, day: d, time });

@@ -14,7 +14,7 @@ window.CONFIG = {
 
   // Öffnungszeiten (Montag zuerst)
   HOURS: [
-    ['Montag', 'Geschlossen'], ['Dienstag', '16:00 – 22:00'], ['Mittwoch', '14:00 – 17:10'],
+    ['Montag', 'Geschlossen'], ['Dienstag', '16:00 – 22:00'], ['Mittwoch', '14:00 – 17:10 · 19:45 – 23:00'],
     ['Donnerstag', 'Geschlossen'], ['Freitag', 'Geschlossen'], ['Samstag', 'Geschlossen'],
     ['Sonntag', 'Geschlossen', 'ausblenden']
   ]
