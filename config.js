@@ -8,8 +8,8 @@ window.CONFIG = {
 
   // Leistungen und Preise
   SERVICES: [
-    { id: 'cut',   name: 'Haarschnitt',        price: 10, min: 30, desc: 'Schnitt nach Wunsch, inklusive Styling' },
-    { id: 'combo', name: 'Haarschnitt + Bart', price: 12, min: 40, desc: 'Haarschnitt plus Bart in Form gebracht' }
+    { id: 'cut',   name: 'Haarschnitt',        price: 10, min: 40, desc: 'Schnitt nach Wunsch, inklusive Styling' },
+    { id: 'combo', name: 'Haarschnitt + Bart', price: 12, min: 50, desc: 'Haarschnitt plus Bart in Form gebracht' }
   ],
 
   // Öffnungszeiten (Montag zuerst)
