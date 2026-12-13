@@ -3,7 +3,7 @@
   const { $, esc, pad } = U;
   if (!U.configured()) { $('setup').hidden = false; return; }
   const sb = U.client();
-  let slots = [], stampCount = {};
+  let slots = [], stampCount = {}, bookings = [], ovDay = null;
 
   async function start() {
     const { data: { session } } = await sb.auth.getSession();
@@ -33,8 +33,10 @@
     (st.data || []).forEach(x => { stampCount[x.user_id] = (stampCount[x.user_id] || 0) + 1; });
     (rw.data || []).forEach(x => { stampCount[x.user_id] = (stampCount[x.user_id] || 0) - window.CONFIG.STAMPS_NEEDED; });
     if (s.error || b.error) return U.show($('oMsg'), false, 'Laden fehlgeschlagen. Ist deine E-Mail als Inhaber eingetragen?');
-    slots = s.data.map(r => { const d = new Date(r.starts_at); return { ...r, day: U.dayKey(d), time: U.timeStr(d) }; });
+    slots = s.data.map(r => { const d = new Date(r.starts_at); return { ...r, day: U.dayKey(d), time: U.timeStr(d), at: d.getTime() }; });
     renderSlots();
+    bookings = b.data;
+    renderOverview();
     const list = b.data.filter(x => x.slots && new Date(x.slots.starts_at) >= new Date(from))
       .sort((x, y) => x.slots.starts_at.localeCompare(y.slots.starts_at));
     $('oBookings').innerHTML = list.length ? list.map(x => {
@@ -49,6 +51,40 @@
       return `<div class="bk"><div><b>${esc(U.dayLabel(U.dayKey(d), { weekday: 'short', day: 'numeric', month: 'short' }))}, ${esc(U.timeStr(d))} Uhr · ${esc(x.service)}${x.group_size > 1 ? ` · Person ${esc(x.group_pos)}/${esc(x.group_size)}` : ''}</b>${esc(x.name)}${card} · <a href="tel:${esc(x.phone.replace(/[^\d+]/g, ''))}">${esc(x.phone)}</a>${x.note ? ' · ' + esc(x.note) : ''}</div><div class="acts">${acts}</div></div>`;
     }).join('') : '<p class="empty">Noch keine kommenden Buchungen.</p>';
   }
+
+  // Überblick: Kennzahlen, Tage, Tagesplan mit Uhrzeiten
+  const svcOf = name => window.CONFIG.SERVICES.find(s => s.name === name) || { price: 0, min: 45 };
+  function renderOverview() {
+    const today = U.dayKey(new Date()), week = U.nextDays(7), byslot = {};
+    bookings.forEach(x => { byslot[x.slot_id] = x; });
+    const booked = slots.filter(s => byslot[s.id]);
+    const wk = booked.filter(s => week.includes(s.day));
+    const sum = wk.reduce((a, s) => a + svcOf(byslot[s.id].service).price, 0);
+    $('ovTiles').innerHTML = [
+      [booked.filter(s => s.day === today).length, 'Kunden heute'],
+      [wk.length, 'Kunden in 7 Tagen'],
+      [sum + ' €', 'Umsatz in 7 Tagen'],
+      [slots.filter(s => !s.booked && s.at > Date.now()).length, 'freie Termine']
+    ].map(([n, l]) => `<div><b>${esc(n)}</b><span>${esc(l)}</span></div>`).join('');
+    const days = [...new Set(slots.map(s => s.day))].sort();
+    if (!days.includes(ovDay)) ovDay = days.includes(today) ? today : days.find(d => d >= today) || days[0];
+    $('ovDays').innerHTML = days.map(d => {
+      const all = slots.filter(s => s.day === d), n = all.filter(s => byslot[s.id]).length;
+      return `<button type="button" class="chip${d === today ? ' today' : ''}" data-ov="${d}" aria-pressed="${d === ovDay}">${d === today ? 'Heute' : esc(U.dayLabel(d, { weekday: 'short', day: 'numeric', month: 'numeric' }))}<small>${n} von ${all.length} gebucht</small></button>`;
+    }).join('');
+    const list = slots.filter(s => s.day === ovDay).sort((a, b) => a.at - b.at);
+    $('ovAgenda').innerHTML = !ovDay ? '<p class="empty">Noch keine Zeiten angelegt.</p>'
+      : `<h3>${esc(U.dayLabel(ovDay, { weekday: 'long', day: 'numeric', month: 'long' }))}</h3>` + list.map(s => {
+        const x = byslot[s.id], past = s.at + 45 * 60000 < Date.now();
+        if (!x) return `<div class="ag free${past ? ' past' : ''}"><time>${esc(s.time)}</time><div>frei</div></div>`;
+        const sv = svcOf(x.service), end = U.timeStr(new Date(s.at + sv.min * 60000)), bart = /bart/i.test(x.service);
+        return `<div class="ag${past || x.done ? ' past' : ''}"><time>${esc(s.time)}<small>bis ${esc(end)}</small></time><div>
+          <b>${esc(x.name)}</b>${x.group_size > 1 ? ` <span class="badge">Person ${esc(x.group_pos)}/${esc(x.group_size)}</span>` : ''}${x.done ? ' <span class="badge">erledigt</span>' : ''}
+          <span class="sv${bart ? ' bart' : ''}">${bart ? 'Haarschnitt + Bart' : esc(x.service)} · ${esc(sv.price)} €</span>
+          <a href="tel:${esc(x.phone.replace(/[^\d+]/g, ''))}">${esc(x.phone)}</a>${x.note ? `<em>„${esc(x.note)}“</em>` : ''}</div></div>`;
+      }).join('');
+  }
+  $('ovDays').addEventListener('click', e => { const b = e.target.closest('[data-ov]'); if (!b) return; ovDay = b.dataset.ov; renderOverview(); });
 
   function renderSlots() {
     const d = $('oDate').value;
