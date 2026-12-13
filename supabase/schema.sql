@@ -1,7 +1,3 @@
--- 78 cuts: Datenbank für Termine und Buchungen
--- Einmal komplett im Supabase SQL Editor ausführen.
-
--- Wer den Inhaber-Bereich nutzen darf (E-Mail des Supabase-Logins)
 create table if not exists public.admins (
   email text primary key
 );
