@@ -105,7 +105,8 @@
           <b>${esc(x.name)}</b>${x.group_size > 1 ? ` <span class="badge">Person ${esc(x.group_pos)}/${esc(x.group_size)}</span>` : ''}${x.done ? ' <span class="badge">erledigt</span>' : ''}
           <span class="sv${bart ? ' bart' : ''}">${bart ? 'Haarschnitt + Bart' : esc(x.service)} · ${esc(priceOf(x))} €${x.price != null ? ' (angepasst)' : ''}</span>
           <a href="tel:${esc(x.phone.replace(/[^\d+]/g, ''))}">${esc(x.phone)}</a>${x.note ? `<em>„${esc(x.note)}“</em>` : ''}${x.moved_from ? '<span class="badge">verschoben</span>' : ''}${noteHtml(x.phone)}
-          <button type="button" class="tgl" data-tgl>Bearbeiten</button><div class="acts" hidden>${actsHtml(x)}</div><div class="edit" hidden></div></div></div>`;
+          <div class="quick">${x.done ? '<span class="donemark">✓ Fertig' + (x.user_id ? ', Stempel vergeben' : '') + '</span>' : `<button type="button" class="donebtn" data-done="${esc(x.id)}" data-user="${esc(x.user_id || '')}">✓ Fertig${x.user_id ? ' + Stempel' : ''}</button>`}<button type="button" class="tgl" data-tgl>Bearbeiten</button></div>
+          ${!x.done && !x.user_id && x.group_pos === 1 ? '<span class="nostamp">Kein Konto, daher kein Stempel möglich</span>' : ''}<div class="acts" hidden>${actsHtml(x)}</div><div class="edit" hidden></div></div></div>`;
       }).join('');
   }
   // Kunden mit Konto: Stempelkarte, Mitglied seit

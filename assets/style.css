@@ -214,7 +214,7 @@ footer nav,footer .links{display:flex;flex-wrap:wrap;gap:16px;background:none;po
 .ag em{flex-basis:100%;color:var(--mute);font-size:14px}
 .ag.free{color:var(--mute)}
 .ag.free time{font-weight:500;color:var(--mute)}
-.ag.past{opacity:.45}
+.ag.past > time,.ag.past > div > b,.ag.past .sv,.ag.past > div > a{opacity:.5}
 
 /* Notizen und Verschieben */
 .cnote{flex-basis:100%;display:block;margin-top:4px;padding:6px 10px;border-radius:8px;background:#2b2614;color:#f3e3a6;font-size:14px}
@@ -251,3 +251,9 @@ nav ul + .navlogin{margin-left:0}
 .cu .dots i.gift{border-radius:4px;border-color:var(--red)}
 .cu .dots i.gift.on{background:var(--red)}
 .cu .ready{color:#ffb3b3}
+
+.ag .quick{flex-basis:100%;display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
+.ag .quick .tgl{margin-top:0}
+.ag .donebtn{min-height:44px;padding:0 18px;border-radius:10px;border:0;background:#2f9e5b;color:#fff;font-weight:700;font-size:16px}
+.ag .donemark{display:inline-flex;align-items:center;min-height:36px;padding:0 12px;border-radius:10px;background:#12301d;color:#b9f0cb;font-weight:600}
+.ag .nostamp{flex-basis:100%;font-size:12px;color:var(--mute)}
