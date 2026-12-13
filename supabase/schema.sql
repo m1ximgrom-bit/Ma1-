@@ -147,5 +147,51 @@ begin
 end;
 $$;
 
+-- ============ Handy-Benachrichtigung bei neuer Buchung (ntfy) ============
+-- Schickt bei jeder neuen Buchung eine Push-Nachricht an die ntfy-App.
+
+create extension if not exists pg_net with schema extensions;
+
+-- Privater Speicher für das ntfy-Thema (keine Policies = niemand außer der Datenbank liest es)
+create table if not exists public.notify_config (
+  id int primary key default 1 check (id = 1),
+  ntfy_topic text not null
+);
+alter table public.notify_config enable row level security;
+
+create or replace function public.notify_new_booking() returns trigger
+language plpgsql security definer set search_path = public, extensions as $$
+declare
+  v_topic text;
+  v_at timestamptz;
+begin
+  select ntfy_topic into v_topic from notify_config where id = 1;
+  if v_topic is null then return new; end if;
+  select starts_at into v_at from slots where id = new.slot_id;
+  perform net.http_post(
+    url := 'https://ntfy.sh/',
+    body := jsonb_build_object(
+      'topic', v_topic,
+      'title', 'Neuer Termin: ' || to_char(v_at at time zone 'Europe/Berlin', 'DD.MM. HH24:MI') || ' Uhr',
+      'message', new.service || ' · ' || new.name || ' · ' || new.phone || coalesce(nullif(' · ' || new.note, ' · '), ''),
+      'tags', jsonb_build_array('scissors'),
+      'priority', 4
+    ),
+    headers := '{"Content-Type": "application/json"}'::jsonb
+  );
+  return new;
+exception when others then
+  return new; -- eine fehlgeschlagene Nachricht darf nie die Buchung verhindern
+end;
+$$;
+
+drop trigger if exists on_new_booking on public.bookings;
+create trigger on_new_booking after insert on public.bookings
+  for each row execute function public.notify_new_booking();
+
+-- Dein geheimes ntfy-Thema eintragen (anpassen!):
+-- insert into public.notify_config (ntfy_topic) values ('DEIN-GEHEIMES-THEMA')
+--   on conflict (id) do update set ntfy_topic = excluded.ntfy_topic;
+
 -- Danach deine eigene E-Mail als Inhaber eintragen (anpassen!):
 -- insert into public.admins (email) values ('deine@email.de');
