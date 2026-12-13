@@ -53,15 +53,26 @@
       sb.from('stamps').select('id', { count: 'exact', head: true }).eq('user_id', user.id),
       sb.from('rewards').select('id', { count: 'exact', head: true }).eq('user_id', user.id),
       sb.from('profiles').select('name,phone').eq('user_id', user.id).maybeSingle(),
-      sb.from('bookings').select('service,moved_from,slots(starts_at)').eq('user_id', user.id)
+      sb.from('bookings').select('id,service,moved_from,group_size,slots(starts_at)').eq('user_id', user.id)
     ]);
     renderCard(st.count || 0, rw.count || 0);
     if (pr.data) { $('pn').value = pr.data.name || ''; $('pp').value = pr.data.phone || ''; }
     const now = new Date();
     const up = (bk.data || []).filter(b => b.slots && new Date(b.slots.starts_at) > now).sort((a, b) => a.slots.starts_at.localeCompare(b.slots.starts_at));
-    $('myB').innerHTML = up.length ? up.map(b => { const d = new Date(b.slots.starts_at); return `<div class="bk"><div><b>${esc(U.dayLabel(U.dayKey(d), { weekday: 'long', day: 'numeric', month: 'long' }))}, ${esc(U.timeStr(d))} Uhr</b>${esc(b.service)}${b.moved_from ? `<span class="badge">Vom Barber verschoben, vorher ${esc(U.dayLabel(U.dayKey(new Date(b.moved_from)), { weekday: 'short', day: 'numeric', month: 'numeric' }))} ${esc(U.timeStr(new Date(b.moved_from)))} Uhr</span>` : ''}</div></div>`; }).join('')
+    $('myB').innerHTML = up.length ? up.map(b => { const d = new Date(b.slots.starts_at); return `<div class="bk"><div><b>${esc(U.dayLabel(U.dayKey(d), { weekday: 'long', day: 'numeric', month: 'long' }))}, ${esc(U.timeStr(d))} Uhr</b>${esc(b.service)}${b.group_size > 1 ? ' für ' + esc(b.group_size) + ' Personen' : ''}${b.moved_from ? `<span class="badge">Vom Barber verschoben, vorher ${esc(U.dayLabel(U.dayKey(new Date(b.moved_from)), { weekday: 'short', day: 'numeric', month: 'numeric' }))} ${esc(U.timeStr(new Date(b.moved_from)))} Uhr</span>` : ''}</div><button type="button" data-cancel="${esc(b.id)}">Stornieren</button></div>`; }).join('')
       : '<p class="empty">Keine kommenden Termine.</p>';
   }
+
+  // Eigenen Termin stornieren (zweimal tippen); der Barber bekommt eine Nachricht
+  $('myB').addEventListener('click', async e => {
+    const b = e.target.closest('[data-cancel]'); if (!b) return;
+    if (b.dataset.sure !== '1') { b.dataset.sure = '1'; b.textContent = 'Wirklich stornieren?'; return; }
+    b.disabled = true;
+    const { error } = await sb.rpc('cancel_my_booking', { p_booking: b.dataset.cancel });
+    const { data: { user } } = await sb.auth.getUser();
+    if (user) await load(user);
+    U.show($('cMsg'), !error, error ? (/past/.test(error.message) ? 'Dieser Termin hat schon angefangen und kann nicht mehr storniert werden. Bitte ruf an.' : 'Stornieren hat nicht geklappt. Bitte ruf an.') : 'Dein Termin ist storniert. Der Barber wurde benachrichtigt.');
+  });
 
   $('saveP').addEventListener('click', async () => {
     const { data: { user } } = await sb.auth.getUser(); if (!user) return;

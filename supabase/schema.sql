@@ -315,3 +315,43 @@ end;
 $$;
 revoke all on function public.ensure_slots(date) from public, anon, authenticated;
 -- select cron.schedule('termine-anlegen', '15 2 * * *', 'select public.ensure_slots()');
+
+-- ============ Kunden stornieren selbst (Push an Inhaber) ============
+create or replace function public.cancel_my_booking(p_booking uuid) returns void
+language plpgsql security definer set search_path = public, extensions as $$
+declare
+  b bookings%rowtype;
+  v_at timestamptz;
+  v_topic text;
+  v_slots uuid[];
+begin
+  select * into b from bookings where id = p_booking and user_id = auth.uid() and not done;
+  if not found or auth.uid() is null then raise exception 'notfound'; end if;
+  select starts_at into v_at from slots where id = b.slot_id;
+  if v_at <= now() then raise exception 'past'; end if;
+  select array_agg(slot_id) into v_slots from bookings
+    where id = b.id or (b.group_size > 1 and phone = b.phone and created_at = b.created_at and group_size = b.group_size);
+  delete from bookings where slot_id = any(v_slots);
+  update slots set booked = false where id = any(v_slots);
+  select ntfy_topic into v_topic from notify_config where id = 1;
+  if v_topic is not null then
+    begin
+      perform net.http_post(
+        url := 'https://ntfy.sh/',
+        body := jsonb_build_object(
+          'topic', v_topic,
+          'title', 'Storniert: ' || to_char(v_at at time zone 'Europe/Berlin', 'DD.MM. HH24:MI') || ' Uhr'
+                   || case when b.group_size > 1 then ' · ' || b.group_size || ' Personen' else '' end,
+          'message', b.service || ' · ' || b.name || ' · ' || b.phone || ' · Zeit ist wieder frei',
+          'tags', jsonb_build_array('x'),
+          'priority', 4
+        ),
+        headers := '{"Content-Type": "application/json"}'::jsonb
+      );
+    exception when others then null;
+    end;
+  end if;
+end;
+$$;
+revoke all on function public.cancel_my_booking(uuid) from public, anon;
+grant execute on function public.cancel_my_booking(uuid) to authenticated;
