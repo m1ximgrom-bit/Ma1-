@@ -151,3 +151,11 @@ footer nav,footer .links{display:flex;flex-wrap:wrap;gap:16px;background:none;po
 .rule{display:flex;align-items:center;gap:14px;color:var(--silver);font-size:14px;margin:0 0 16px}
 .rule::before{content:"";width:40px;height:1px;background:var(--silver)}
 [hidden]{display:none!important}
+
+/* Videos: Unsere Arbeit */
+.about{grid-template-columns:minmax(0,.8fr) minmax(0,1.2fr);align-items:start}
+.work h2{font-size:clamp(28px,3.5vw,40px);margin-bottom:16px}
+.reels{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+.reels video{width:100%;aspect-ratio:9/16;object-fit:cover;border-radius:14px;background:#1a1a1d;border:1px solid var(--line);display:block;cursor:pointer}
+@media(max-width:860px){.about{grid-template-columns:1fr}}
+@media(max-width:560px){.reels{grid-template-columns:repeat(2,minmax(0,1fr))}}
