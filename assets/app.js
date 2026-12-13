@@ -6,7 +6,7 @@
   $('svcList').innerHTML = C.SERVICES.map(s => `<div><h3>${esc(s.name)}</h3><b>${esc(s.price)} €</b><span>${esc(s.desc)} · ca. ${esc(s.min)} Min.</span></div>`).join('');
   $('svcSel').innerHTML = C.SERVICES.map((s, i) => `<label><input type="radio" name="svc" value="${esc(s.id)}" ${i ? '' : 'checked'}> ${esc(s.name)}<b>${esc(s.price)} €</b></label>`).join('');
   const wd = (new Date().getDay() + 6) % 7;
-  $('hours').innerHTML = C.HOURS.map((h, i) => `<div class="${i === wd ? 'today' : ''}"><span>${esc(h[0])}</span><span>${esc(h[1])}</span></div>`).join('');
+  $('hours').innerHTML = C.HOURS.map((h, i) => h[2] ? '' : `<div class="${i === wd ? 'today' : ''}"><span>${esc(h[0])}</span><span>${esc(h[1])}</span></div>`).join('');
 
   // Jetzt geöffnet?
   (function () {
@@ -47,7 +47,7 @@
     vids.forEach(v => vio.observe(v));
   }
 
-  const days = U.nextDays(C.BOOK_DAYS_AHEAD);
+  const days = U.nextDays(C.BOOK_DAYS_AHEAD).filter(d => !C.HOURS[(new Date(d + 'T12:00:00Z').getUTCDay() + 6) % 7][2]);
   let slots = [], selDay = null, selSlot = null;
   const service = () => C.SERVICES.find(x => x.id === document.querySelector('input[name=svc]:checked').value);
 
