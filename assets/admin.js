@@ -3,7 +3,9 @@
   const { $, esc, pad } = U;
   if (!U.configured()) { $('setup').hidden = false; return; }
   const sb = U.client();
-  let slots = [], stampCount = {}, bookings = [], ovDay = null, notes = {}, customers = [];
+  let slots = [], stampCount = {}, bookings = [], ovDay = null, notes = {}, customers = [], stamped = new Set();
+  // Kundenkonto zu einer Buchung: angemeldet gebucht, sonst gleiche Telefonnummer wie im Kundenprofil
+  const acctOf = x => x.user_id || ((customers || []).find(c => c.phone && pkey(c.phone) === pkey(x.phone)) || {}).user_id || '';
   // Telefonnummer als Schlüssel für Notizen: nur Ziffern, +49/0049 wie 0
   const pkey = ph => { let d = String(ph || '').replace(/\D/g, ''); if (d.startsWith('0049')) d = '0' + d.slice(4); else if (d.startsWith('49') && d.length > 10) d = '0' + d.slice(2); return d; };
   const noteHtml = ph => notes[pkey(ph)] ? `<span class="cnote">📝 ${esc(notes[pkey(ph)])}</span>` : '';
@@ -34,13 +36,16 @@
 
   async function load() {
     const from = U.toInstant(U.dayKey(new Date()), '00:00').toISOString();
-    const [s, b, st, rw, cn] = await Promise.all([
+    const [s, b, st, rw, cn, cu] = await Promise.all([
       sb.from('slots').select('id,starts_at,booked').gte('starts_at', from).order('starts_at'),
       sb.from('bookings').select('id,slot_id,service,name,phone,note,user_id,done,group_size,group_pos,moved_from,price,slots(starts_at)'),
-      sb.from('stamps').select('user_id'),
+      sb.from('stamps').select('user_id,booking_id'),
       sb.from('rewards').select('user_id'),
-      sb.from('customer_notes').select('phone_key,note')
+      sb.from('customer_notes').select('phone_key,note'),
+      sb.rpc('admin_customers')
     ]);
+    customers = cu.error ? null : cu.data || [];
+    stamped = new Set((st.data || []).map(x => x.booking_id).filter(Boolean));
     notes = {}; (cn.data || []).forEach(x => { if (x.note) notes[x.phone_key] = x.note; });
     stampCount = {};
     (st.data || []).forEach(x => { stampCount[x.user_id] = (stampCount[x.user_id] || 0) + 1; });
@@ -50,7 +55,7 @@
     renderSlots();
     bookings = b.data;
     renderOverview();
-    sb.rpc('admin_customers').then(({ data, error }) => { customers = error ? null : data || []; renderCustomers(); });
+    renderCustomers();
     const list = b.data.filter(x => x.slots && new Date(x.slots.starts_at) >= new Date(from))
       .sort((x, y) => x.slots.starts_at.localeCompare(y.slots.starts_at));
     $('oBookings').innerHTML = list.length ? list.map(x => {
@@ -61,11 +66,21 @@
     }).join('') : '<p class="empty">Noch keine kommenden Buchungen.</p>';
   }
 
+  // Schnellknöpfe im Tagesplan: 1. Fertig, 2. Stempel geben (nur mit Kundenkonto)
+  function quickHtml(x) {
+    if (!x.done) return `<button type="button" class="donebtn" data-done="${esc(x.id)}">✓ Fertig</button>`;
+    const acct = acctOf(x);
+    if (stamped.has(x.id)) return `<span class="donemark">✓ Fertig · Stempel vergeben</span><button type="button" class="mini" data-unstamp="${esc(x.id)}">Stempel zurücknehmen</button>`;
+    return '<span class="donemark">✓ Fertig</span>' + (acct ? `<button type="button" class="donebtn stamp" data-stamp="${esc(x.id)}" data-user="${esc(acct)}">✂ Stempel geben</button>` : '')
+      + `<button type="button" class="mini" data-undone="${esc(x.id)}">Doch nicht fertig</button>`;
+  }
+
   // Knöpfe einer Buchung (in „Kommende Buchungen“ und im Tagesplan)
   function actsHtml(x) {
     const need = window.CONFIG.STAMPS_NEEDED, cur = x.user_id ? Math.max(0, stampCount[x.user_id] || 0) : null;
     return [
-        x.done ? '<span class="badge">erledigt</span>' : `<button type="button" data-done="${esc(x.id)}" data-user="${esc(x.user_id || '')}">Erledigt${x.user_id ? ' + Stempel' : ''}</button>`,
+        x.done ? '<span class="badge">erledigt</span>' : `<button type="button" data-done="${esc(x.id)}">Fertig</button>`,
+        x.done && acctOf(x) && !stamped.has(x.id) ? `<button type="button" data-stamp="${esc(x.id)}" data-user="${esc(acctOf(x))}">Stempel geben</button>` : '',
         x.user_id && cur >= need ? `<button type="button" data-reward="${esc(x.user_id)}">Gratis-Schnitt einlösen</button>` : '',
         `<button type="button" data-note="${esc(x.id)}">Notiz</button>`,
         `<button type="button" data-price="${esc(x.id)}">Preis: ${esc(priceOf(x))} €</button>`,
@@ -105,8 +120,8 @@
           <b>${esc(x.name)}</b>${x.group_size > 1 ? ` <span class="badge">Person ${esc(x.group_pos)}/${esc(x.group_size)}</span>` : ''}${x.done ? ' <span class="badge">erledigt</span>' : ''}
           <span class="sv${bart ? ' bart' : ''}">${bart ? 'Haarschnitt + Bart' : esc(x.service)} · ${esc(priceOf(x))} €${x.price != null ? ' (angepasst)' : ''}</span>
           <a href="tel:${esc(x.phone.replace(/[^\d+]/g, ''))}">${esc(x.phone)}</a>${x.note ? `<em>„${esc(x.note)}“</em>` : ''}${x.moved_from ? '<span class="badge">verschoben</span>' : ''}${noteHtml(x.phone)}
-          <div class="quick"> ${x.done ? '<span class="donemark">✓ Fertig' + (x.user_id ? ', Stempel vergeben' : '') + '</span>' + `<button type="button" class="mini" data-undone="${esc(x.id)}">${x.user_id ? 'Stempel zurücknehmen' : 'Doch nicht fertig'}</button>` : `<button type="button" class="donebtn" data-done="${esc(x.id)}" data-user="${esc(x.user_id || '')}">✓ Fertig${x.user_id ? ' + Stempel' : ''}</button>`}<button type="button" class="tgl" data-tgl>Bearbeiten</button><button type="button" class="mini del" data-cancel="${esc(x.id)}" data-slot="${esc(x.slot_id)}">Termin löschen</button></div>
-          ${!x.done && !x.user_id && x.group_pos === 1 ? '<span class="nostamp">Kein Konto, daher kein Stempel möglich</span>' : ''}<div class="acts" hidden>${actsHtml(x)}</div><div class="edit" hidden></div></div></div>`;
+          <div class="quick">${quickHtml(x)}<button type="button" class="tgl" data-tgl>Bearbeiten</button><button type="button" class="mini del" data-cancel="${esc(x.id)}" data-slot="${esc(x.slot_id)}">Termin löschen</button></div>
+          <div class="acts" hidden>${actsHtml(x)}</div><div class="edit" hidden></div></div></div>`;
       }).join('');
   }
   // Kunden mit Konto: Stempelkarte, Mitglied seit
@@ -274,9 +289,24 @@
     const dn = e.target.closest('[data-done]');
     if (dn) {
       dn.disabled = true;
-      const r1 = await sb.from('bookings').update({ done: true }).eq('id', dn.dataset.done);
-      const r2 = !r1.error && dn.dataset.user ? await sb.from('stamps').insert({ user_id: dn.dataset.user, booking_id: dn.dataset.done }) : r1;
-      if (r2.error) U.show($('oMsg'), false, 'Das hat nicht geklappt.');
+      const { error } = await sb.from('bookings').update({ done: true }).eq('id', dn.dataset.done);
+      if (error) U.show($('oMsg'), false, 'Das hat nicht geklappt.');
+      return load();
+    }
+    const sg = e.target.closest('[data-stamp]');
+    if (sg) {
+      sg.disabled = true;
+      const r1 = await sb.from('stamps').insert({ user_id: sg.dataset.user, booking_id: sg.dataset.stamp });
+      // Buchung dem Konto zuordnen, damit der Kunde sie in seinem Konto sieht
+      if (!r1.error) await sb.from('bookings').update({ user_id: sg.dataset.user }).eq('id', sg.dataset.stamp).is('user_id', null);
+      U.show($('oMsg'), !r1.error, r1.error ? 'Stempel geben hat nicht geklappt.' : 'Stempel vergeben.');
+      return load();
+    }
+    const us = e.target.closest('[data-unstamp]');
+    if (us) {
+      if (us.dataset.sure !== '1') { us.dataset.sure = '1'; us.textContent = 'Wirklich zurücknehmen?'; return; }
+      const { error } = await sb.from('stamps').delete().eq('booking_id', us.dataset.unstamp);
+      U.show($('oMsg'), !error, error ? 'Zurücknehmen hat nicht geklappt.' : 'Stempel zurückgenommen.');
       return load();
     }
     const rw = e.target.closest('[data-reward]');

@@ -262,3 +262,4 @@ nav ul + .navlogin{margin-left:0}
 .mini.del{color:#ffb3b3;border-color:#5a2a2e}
 .ag.free .mini{margin-left:8px}
 .cu .mini{margin-left:auto}
+.ag .donebtn.stamp{background:var(--blue);color:var(--btnInk)}
