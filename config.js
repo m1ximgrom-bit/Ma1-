@@ -16,10 +16,10 @@ window.CONFIG = {
     { id: 'kids',  name: 'Kinderhaarschnitt',  price: 18, min: 25, desc: 'Bis 12 Jahre' }
   ],
 
-  // Platzhalter: Montag zuerst
+  // Öffnungszeiten (Montag zuerst)
   HOURS: [
-    ['Montag', 'Geschlossen'], ['Dienstag', '10:00 – 19:00'], ['Mittwoch', '10:00 – 19:00'],
-    ['Donnerstag', '10:00 – 20:00'], ['Freitag', '10:00 – 20:00'], ['Samstag', '09:00 – 16:00'],
+    ['Montag', 'Geschlossen'], ['Dienstag', '16:00 – 19:40'], ['Mittwoch', '14:00 – 17:10'],
+    ['Donnerstag', 'Geschlossen'], ['Freitag', 'Geschlossen'], ['Samstag', 'Geschlossen'],
     ['Sonntag', 'Geschlossen']
   ]
 };

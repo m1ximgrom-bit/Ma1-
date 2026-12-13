@@ -8,6 +8,36 @@
   const wd = (new Date().getDay() + 6) % 7;
   $('hours').innerHTML = C.HOURS.map((h, i) => `<div class="${i === wd ? 'today' : ''}"><span>${esc(h[0])}</span><span>${esc(h[1])}</span></div>`).join('');
 
+  // Jetzt geöffnet?
+  (function () {
+    const now = new Date(), t = U.timeStr(now);
+    const idx = (new Date(U.dayKey(now) + 'T12:00:00Z').getUTCDay() + 6) % 7;
+    const m = /(\d\d:\d\d)\s*[–-]\s*(\d\d:\d\d)/.exec(C.HOURS[idx][1]);
+    const el = $('openNow');
+    if (m && t >= m[1] && t < m[2]) el.textContent = 'Heute geöffnet bis ' + m[2] + ' Uhr';
+    else {
+      el.classList.add('closed');
+      for (let i = 1; i <= 7; i++) {
+        const j = (idx + i) % 7, n = /(\d\d:\d\d)/.exec(C.HOURS[j][1]);
+        if (m && t < m[1] && i === 1) { el.textContent = 'Heute ab ' + m[1] + ' Uhr geöffnet'; break; }
+        if (n) { el.textContent = 'Gerade geschlossen · ' + (i === 1 ? 'morgen' : C.HOURS[j][0]) + ' ab ' + n[1] + ' Uhr'; break; }
+      }
+    }
+  })();
+
+  // Kalendereintrag (.ics) für die gebuchte Zeit
+  let lastBooking = null;
+  $('ics').addEventListener('click', () => {
+    if (!lastBooking) return;
+    const f = d => d.toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, '');
+    const start = U.toInstant(lastBooking.day, lastBooking.time), end = new Date(start.getTime() + lastBooking.min * 60000);
+    const ics = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//78 cuts//Termin//DE', 'BEGIN:VEVENT', 'UID:' + Date.now() + '@78cuts', 'DTSTAMP:' + f(new Date()),
+      'DTSTART:' + f(start), 'DTEND:' + f(end), 'SUMMARY:78 cuts: ' + lastBooking.name, 'LOCATION:78 cuts Barbershop', 'END:VEVENT', 'END:VCALENDAR'].join('\r\n');
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([ics], { type: 'text/calendar' }));
+    a.download = '78cuts-termin.ics'; a.click();
+  });
+
   const days = U.nextDays(C.BOOK_DAYS_AHEAD);
   let slots = [], selDay = null, selSlot = null;
   const service = () => C.SERVICES.find(x => x.id === document.querySelector('input[name=svc]:checked').value);
@@ -34,10 +64,38 @@
   }
 
   $('days').addEventListener('click', e => { const b = e.target.closest('[data-d]'); if (!b) return; selDay = b.dataset.d; selSlot = null; renderDays(); });
-  $('times').addEventListener('click', e => { const b = e.target.closest('[data-s]'); if (!b) return; selSlot = b.dataset.s; $('msg').className = 'msg'; renderTimes(); });
+  $('times').addEventListener('click', e => { const b = e.target.closest('[data-s]'); if (!b) return; selSlot = b.dataset.s; $('msg').className = 'msg'; $('ics').hidden = true; renderTimes(); });
   $('svcSel').addEventListener('change', renderSum);
 
-  if (!U.configured()) { $('times').innerHTML = '<p class="empty">Online-Buchung wird gerade eingerichtet.</p>'; return; }
+  function booked(sl, s) {
+    U.show($('msg'), true, `Gebucht! ${s.name} am ${U.dayLabel(sl.day, { weekday: 'long', day: 'numeric', month: 'long' })} um ${sl.time} Uhr. Wir freuen uns auf dich.`);
+    lastBooking = { day: sl.day, time: sl.time, name: s.name, min: s.min };
+    $('ics').hidden = false;
+    $('form').reset(); selSlot = null;
+  }
+
+  // Vorschau ohne Datenbank: Beispielzeiten, nichts wird gespeichert
+  if (!U.configured()) {
+    $('days').insertAdjacentHTML('beforebegin', '<span class="demo">Vorschau: Die Zeiten sind Beispiele, Buchungen werden noch nicht gespeichert.</span>');
+    const nowT = Date.now();
+    days.forEach((d, i) => {
+      const idx = (new Date(d + 'T12:00:00Z').getUTCDay() + 6) % 7;
+      const m = /(\d\d):(\d\d)\s*[–-]\s*(\d\d):(\d\d)/.exec(C.HOURS[idx][1]); if (!m) return;
+      for (let t = +m[1] * 60 + +m[2]; t + 30 <= +m[3] * 60 + +m[4]; t += 30) {
+        const time = U.pad(Math.floor(t / 60)) + ':' + U.pad(t % 60);
+        if ((i * 7 + t) % 3 === 0 || U.toInstant(d, time).getTime() < nowT) continue;
+        slots.push({ id: d + '_' + time, day: d, time });
+      }
+    });
+    $('form').addEventListener('submit', e => {
+      e.preventDefault();
+      const sl = slots.find(x => x.id === selSlot); if (!sl) return;
+      slots = slots.filter(x => x.id !== sl.id);
+      booked(sl, service()); renderDays();
+    });
+    renderDays();
+    return;
+  }
   const sb = U.client();
 
   async function load() {
@@ -60,8 +118,7 @@
     if (error) {
       U.show($('msg'), false, /taken/.test(error.message) ? 'Diese Uhrzeit wurde gerade vergeben. Bitte wähle eine andere.' : 'Buchen hat nicht geklappt. Bitte prüfe deine Angaben oder ruf uns an.');
     } else {
-      U.show($('msg'), true, `Gebucht! ${s.name} am ${U.dayLabel(sl.day, { weekday: 'long', day: 'numeric', month: 'long' })} um ${sl.time} Uhr. Wir freuen uns auf dich.`);
-      e.target.reset(); selSlot = null;
+      booked(sl, s);
     }
     load();
   });
