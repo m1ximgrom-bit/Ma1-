@@ -286,3 +286,6 @@ language sql stable security definer set search_path = public as $$
 $$;
 revoke all on function public.moved_bookings(uuid[]) from public;
 grant execute on function public.moved_bookings(uuid[]) to anon, authenticated;
+
+-- ============ Preis pro Buchung (leer = normaler Preis der Leistung) ============
+alter table public.bookings add column if not exists price numeric(6,2) check (price is null or (price >= 0 and price < 1000));

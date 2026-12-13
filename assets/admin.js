@@ -36,7 +36,7 @@
     const from = U.toInstant(U.dayKey(new Date()), '00:00').toISOString();
     const [s, b, st, rw, cn] = await Promise.all([
       sb.from('slots').select('id,starts_at,booked').gte('starts_at', from).order('starts_at'),
-      sb.from('bookings').select('id,slot_id,service,name,phone,note,user_id,done,group_size,group_pos,moved_from,slots(starts_at)'),
+      sb.from('bookings').select('id,slot_id,service,name,phone,note,user_id,done,group_size,group_pos,moved_from,price,slots(starts_at)'),
       sb.from('stamps').select('user_id'),
       sb.from('rewards').select('user_id'),
       sb.from('customer_notes').select('phone_key,note')
@@ -60,6 +60,7 @@
         x.done ? '<span class="badge">erledigt</span>' : `<button type="button" data-done="${esc(x.id)}" data-user="${esc(x.user_id || '')}">Erledigt${x.user_id ? ' + Stempel' : ''}</button>`,
         x.user_id && cur >= need ? `<button type="button" data-reward="${esc(x.user_id)}">Gratis-Schnitt einlösen</button>` : '',
         `<button type="button" data-note="${esc(x.id)}">Notiz</button>`,
+        `<button type="button" data-price="${esc(x.id)}">Preis: ${esc(priceOf(x))} €</button>`,
         x.done ? '' : `<button type="button" data-move="${esc(x.id)}">Verschieben</button>`,
         x.done ? '' : `<button type="button" data-cancel="${esc(x.id)}" data-slot="${esc(x.slot_id)}">Stornieren</button>`
       ].join('');
@@ -68,13 +69,14 @@
   }
 
   // Überblick: Kennzahlen, Tage, Tagesplan mit Uhrzeiten
+  const priceOf = x => x.price != null ? +x.price : svcOf(x.service).price;
   const svcOf = name => window.CONFIG.SERVICES.find(s => s.name === name) || { price: 0, min: 45 };
   function renderOverview() {
     const today = U.dayKey(new Date()), week = U.nextDays(7), byslot = {};
     bookings.forEach(x => { byslot[x.slot_id] = x; });
     const booked = slots.filter(s => byslot[s.id]);
     const wk = booked.filter(s => week.includes(s.day));
-    const sum = wk.reduce((a, s) => a + svcOf(byslot[s.id].service).price, 0);
+    const sum = wk.reduce((a, s) => a + priceOf(byslot[s.id]), 0);
     $('ovTiles').innerHTML = [
       [booked.filter(s => s.day === today).length, 'Kunden heute'],
       [wk.length, 'Kunden in 7 Tagen'],
@@ -95,7 +97,7 @@
         const sv = svcOf(x.service), end = U.timeStr(new Date(s.at + sv.min * 60000)), bart = /bart/i.test(x.service);
         return `<div class="ag${past || x.done ? ' past' : ''}"><time>${esc(s.time)}<small>bis ${esc(end)}</small></time><div>
           <b>${esc(x.name)}</b>${x.group_size > 1 ? ` <span class="badge">Person ${esc(x.group_pos)}/${esc(x.group_size)}</span>` : ''}${x.done ? ' <span class="badge">erledigt</span>' : ''}
-          <span class="sv${bart ? ' bart' : ''}">${bart ? 'Haarschnitt + Bart' : esc(x.service)} · ${esc(sv.price)} €</span>
+          <span class="sv${bart ? ' bart' : ''}">${bart ? 'Haarschnitt + Bart' : esc(x.service)} · ${esc(priceOf(x))} €${x.price != null ? ' (angepasst)' : ''}</span>
           <a href="tel:${esc(x.phone.replace(/[^\d+]/g, ''))}">${esc(x.phone)}</a>${x.note ? `<em>„${esc(x.note)}“</em>` : ''}${x.moved_from ? '<span class="badge">verschoben</span>' : ''}${noteHtml(x.phone)}</div></div>`;
       }).join('');
   }
@@ -162,6 +164,23 @@
     load();
   });
   $('oBookings').addEventListener('click', async e => {
+    const pb = e.target.closest('[data-price]');
+    if (pb) {
+      const x = bookings.find(y => y.id === pb.dataset.price), ed = pb.closest('.bk').querySelector('.edit');
+      if (!ed.hidden && ed.dataset.kind === 'price') { ed.hidden = true; return; }
+      ed.hidden = false; ed.dataset.kind = 'price';
+      ed.innerHTML = `<label class="f">Preis für ${esc(x.name)} in € (normal ${esc(svcOf(x.service).price)} €)</label><input type="number" inputmode="decimal" min="0" max="999" step="0.5" value="${esc(priceOf(x))}"><button type="button" data-saveprice="${esc(x.id)}">Preis speichern</button>`;
+      return;
+    }
+    const sp = e.target.closest('[data-saveprice]');
+    if (sp) {
+      const x = bookings.find(y => y.id === sp.dataset.saveprice), v = sp.parentElement.querySelector('input').value.replace(',', '.');
+      const n = v === '' ? null : Math.round(+v * 100) / 100;
+      if (n !== null && !(n >= 0 && n < 1000)) return U.show($('oMsg'), false, 'Bitte gib einen gültigen Preis ein.');
+      const { error } = await sb.from('bookings').update({ price: n === svcOf(x.service).price ? null : n }).eq('id', x.id);
+      U.show($('oMsg'), !error, error ? 'Preis speichern hat nicht geklappt.' : 'Preis gespeichert.');
+      return load();
+    }
     const nb = e.target.closest('[data-note]'), mv = e.target.closest('[data-move]');
     if (nb || mv) {
       const x = bookings.find(y => y.id === (nb || mv).dataset[nb ? 'note' : 'move']), ed = (nb || mv).closest('.bk').querySelector('.edit');
