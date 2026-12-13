@@ -94,7 +94,7 @@
       const min = x => +x.slice(0, 2) * 60 + +x.slice(3);
       for (const [from, to] of ranges(C.HOURS[idx][1])) for (let t = min(from); t + 45 <= min(to); t += 45) {
         const time = U.pad(Math.floor(t / 60)) + ':' + U.pad(t % 60);
-        if ((i * 7 + t) % 3 === 0 || U.toInstant(d, time).getTime() < nowT) continue;
+        if (U.toInstant(d, time).getTime() < nowT) continue;
         slots.push({ id: d + '_' + time, day: d, time });
       }
     });

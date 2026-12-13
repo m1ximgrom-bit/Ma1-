@@ -85,6 +85,23 @@
     if (!out.length) return U.show($('oMsg'), false, 'Bitte prüfe Von und Bis.');
     addTimes(out, targetDays());
   });
+  $('oAuto').addEventListener('click', async () => {
+    const C = window.CONFIG, rows = [], now = new Date();
+    for (const day of U.nextDays(C.BOOK_DAYS_AHEAD)) {
+      const h = C.HOURS[(new Date(day + 'T12:00:00Z').getUTCDay() + 6) % 7];
+      if (h[2]) continue;
+      for (const m of String(h[1]).matchAll(/(\d\d):(\d\d)\s*[–-]\s*(\d\d):(\d\d)/g)) {
+        for (let t = +m[1] * 60 + +m[2]; t + 45 <= +m[3] * 60 + +m[4]; t += 45) {
+          const at = U.toInstant(day, pad(Math.floor(t / 60)) + ':' + pad(t % 60));
+          if (at > now) rows.push({ starts_at: at.toISOString() });
+        }
+      }
+    }
+    if (!rows.length) return U.show($('oMsg'), false, 'Keine Öffnungszeiten gefunden.');
+    const { data, error } = await sb.from('slots').upsert(rows, { onConflict: 'starts_at', ignoreDuplicates: true }).select('id');
+    U.show($('oMsg'), !error, error ? 'Speichern fehlgeschlagen.' : `${data.length} Termine freigeschaltet.`);
+    load();
+  });
   $('oAddOne').addEventListener('click', () => { if ($('oOne').value) addTimes([$('oOne').value], [$('oDate').value]); });
 
   $('oSlots').addEventListener('click', async e => {
