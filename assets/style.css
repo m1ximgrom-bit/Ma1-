@@ -182,3 +182,6 @@ footer nav,footer .links{display:flex;flex-wrap:wrap;gap:16px;background:none;po
 .stamps.mini .st.on{font-size:clamp(16px,2.4vw,22px)}
 .stamps.mini .gift{font-size:11px}
 #cardView .demo{max-width:640px;margin:0 auto 12px}
+.hfacts{list-style:none;padding:0;margin:36px 0 0;display:flex;flex-wrap:wrap;gap:12px 32px}
+.hfacts li{color:var(--mute);font-size:14px}
+.hfacts b{display:block;font-family:Playfair,Georgia,serif;font-weight:600;font-size:clamp(26px,3vw,34px);color:var(--ink);line-height:1.1}
