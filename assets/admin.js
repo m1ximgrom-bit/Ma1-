@@ -3,7 +3,7 @@
   const { $, esc, pad } = U;
   if (!U.configured()) { $('setup').hidden = false; return; }
   const sb = U.client();
-  let slots = [], stampCount = {}, bookings = [], ovDay = null, notes = {}, customers = [], stamped = new Set();
+  let delays = {}, slots = [], stampCount = {}, bookings = [], ovDay = null, notes = {}, customers = [], stamped = new Set();
   // Kundenkonto zu einer Buchung: angemeldet gebucht, sonst gleiche Telefonnummer wie im Kundenprofil
   const acctOf = x => x.user_id || ((customers || []).find(c => c.phone && pkey(c.phone) === pkey(x.phone)) || {}).user_id || '';
   // Telefonnummer als Schlüssel für Notizen: nur Ziffern, +49/0049 wie 0
@@ -36,14 +36,16 @@
 
   async function load() {
     const from = U.toInstant(U.dayKey(new Date()), '00:00').toISOString();
-    const [s, b, st, rw, cn, cu] = await Promise.all([
+    const [s, b, st, rw, cn, cu, dl] = await Promise.all([
       sb.from('slots').select('id,starts_at,booked').gte('starts_at', from).order('starts_at'),
       sb.from('bookings').select('id,slot_id,service,name,phone,note,user_id,done,group_size,group_pos,moved_from,price,slots(starts_at)'),
       sb.from('stamps').select('user_id,booking_id'),
       sb.from('rewards').select('user_id'),
       sb.from('customer_notes').select('phone_key,note'),
-      sb.rpc('admin_customers')
+      sb.rpc('admin_customers'),
+      sb.from('day_delay').select('day,minutes,from_at').gte('day', U.dayKey(new Date()))
     ]);
+    delays = {}; (dl.data || []).forEach(r => { delays[r.day] = r; });
     customers = cu.error ? null : cu.data || [];
     stamped = new Set((st.data || []).map(x => x.booking_id).filter(Boolean));
     notes = {}; (cn.data || []).forEach(x => { if (x.note) notes[x.phone_key] = x.note; });
@@ -65,6 +67,26 @@
       return `<div class="bk"><div><b>${esc(U.dayLabel(U.dayKey(d), { weekday: 'short', day: 'numeric', month: 'short' }))}, ${esc(U.timeStr(d))} Uhr · ${esc(x.service)}${x.group_size > 1 ? ` · Person ${esc(x.group_pos)}/${esc(x.group_size)}` : ''}</b>${esc(x.name)}${card} · <a href="tel:${esc(x.phone.replace(/[^\d+]/g, ''))}">${esc(x.phone)}</a>${x.note ? ' · ' + esc(x.note) : ''}${x.moved_from ? `<span class="badge">verschoben, vorher ${esc(when(x.moved_from))}</span>` : ''}${noteHtml(x.phone)}</div><div class="acts">${actsHtml(x)}</div><div class="edit" hidden></div></div>`;
     }).join('') : '<p class="empty">Noch keine kommenden Buchungen.</p>';
   }
+
+  // Verspätung des Tages: verschiebt die Anzeige aller folgenden Termine (auch bei den Kunden)
+  function delayBar(day) {
+    const cur = (delays[day] && delays[day].minutes) || 0;
+    return `<div class="delay"><span>Verspätung${cur ? ` <b>+${esc(cur)} Min.</b>` : ''}:</span>${[0, 5, 10, 15, 20, 30, 45].map(m => `<button type="button" class="chip" data-delay="${m}" data-day="${esc(day)}" aria-pressed="${m === cur}">${m ? '+' + m : 'keine'}</button>`).join('')}</div>`;
+  }
+  async function setDelay(day, minutes, fromAt) {
+    if (!fromAt) {
+      // ab dem nächsten noch offenen Termin dieses Tages
+      const open = slots.filter(s => s.day === day && bookings.some(b => b.slot_id === s.id && !b.done) && s.at > Date.now() - 45 * 60000).sort((a, b) => a.at - b.at)[0];
+      fromAt = open ? new Date(open.at).toISOString() : U.toInstant(day, '00:00').toISOString();
+    }
+    return sb.from('day_delay').upsert({ day, minutes, from_at: fromAt, updated_at: new Date().toISOString() });
+  }
+  $('ovAgenda').addEventListener('click', async e => {
+    const d = e.target.closest('[data-delay]'); if (!d) return;
+    const { error } = await setDelay(d.dataset.day, +d.dataset.delay);
+    U.show($('oMsg'), !error, error ? 'Verspätung speichern hat nicht geklappt.' : (+d.dataset.delay ? `Folgende Termine verschieben sich um ca. ${d.dataset.delay} Min. Deine Kunden sehen das auf der Website.` : 'Verspätung zurückgesetzt.'));
+    load();
+  }, true);
 
   // Schnellknöpfe im Tagesplan: 1. Fertig, 2. Stempel geben (nur mit Kundenkonto)
   function quickHtml(x) {
@@ -112,11 +134,12 @@
     }).join('');
     const list = slots.filter(s => s.day === ovDay).sort((a, b) => a.at - b.at);
     $('ovAgenda').innerHTML = !ovDay ? '<p class="empty">Noch keine Zeiten angelegt.</p>'
-      : `<h3>${esc(U.dayLabel(ovDay, { weekday: 'long', day: 'numeric', month: 'long' }))}</h3>` + list.map(s => {
+      : `<h3>${esc(U.dayLabel(ovDay, { weekday: 'long', day: 'numeric', month: 'long' }))}</h3>` + delayBar(ovDay) + list.map(s => {
         const x = byslot[s.id], past = s.at + 45 * 60000 < Date.now();
+        const dly = delays[ovDay], late = x && !x.done && dly && dly.minutes > 0 && dly.from_at && s.at >= new Date(dly.from_at).getTime() ? dly.minutes : 0;
         if (!x) return `<div class="ag free${past ? ' past' : ''}"><time>${esc(s.time)}</time><div>frei${past ? '' : ` <button type="button" class="mini" data-delslot="${esc(s.id)}">Zeit entfernen</button>`}</div></div>`;
         const sv = svcOf(x.service), end = U.timeStr(new Date(s.at + sv.min * 60000)), bart = /bart/i.test(x.service);
-        return `<div class="ag${past || x.done ? ' past' : ''}"><time>${esc(s.time)}<small>bis ${esc(end)}</small></time><div>
+        return `<div class="ag${past || x.done ? ' past' : ''}"><time>${esc(s.time)}<small>bis ${esc(end)}</small>${late ? `<small class="late">→ ca. ${esc(U.timeStr(new Date(s.at + late * 60000)))}</small>` : ''}</time><div>
           <b>${esc(x.name)}</b>${x.group_size > 1 ? ` <span class="badge">Person ${esc(x.group_pos)}/${esc(x.group_size)}</span>` : ''}${x.done ? ' <span class="badge">erledigt</span>' : ''}
           <span class="sv${bart ? ' bart' : ''}">${bart ? 'Haarschnitt + Bart' : esc(x.service)} · ${esc(priceOf(x))} €${x.price != null ? ' (angepasst)' : ''}</span>
           <a href="tel:${esc(x.phone.replace(/[^\d+]/g, ''))}">${esc(x.phone)}</a>${x.note ? `<em>„${esc(x.note)}“</em>` : ''}${x.moved_from ? '<span class="badge">verschoben</span>' : ''}${noteHtml(x.phone)}
@@ -290,7 +313,20 @@
     if (dn) {
       dn.disabled = true;
       const { error } = await sb.from('bookings').update({ done: true }).eq('id', dn.dataset.done);
-      if (error) U.show($('oMsg'), false, 'Das hat nicht geklappt.');
+      if (error) { U.show($('oMsg'), false, 'Das hat nicht geklappt.'); return load(); }
+      // Länger gebraucht? Dann verschieben sich die nächsten Termine automatisch
+      const bk = bookings.find(y => y.id === dn.dataset.done), sl = bk && slots.find(s => s.id === bk.slot_id);
+      if (sl && sl.day === U.dayKey(new Date())) {
+        const next = slots.filter(s => s.day === sl.day && s.at > sl.at && bookings.some(b => b.slot_id === s.id && !b.done && b.id !== bk.id)).sort((a, b) => a.at - b.at)[0];
+        if (next) {
+          const late = Math.max(0, Math.ceil((Date.now() - next.at) / 300000) * 5);
+          const had = (delays[sl.day] && delays[sl.day].minutes) || 0;
+          if (late || had) {
+            await setDelay(sl.day, Math.min(late, 240), new Date(next.at).toISOString());
+            U.show($('oMsg'), true, late ? `Fertig. Du bist ca. ${late} Min. hinter dem Plan. Die nächsten Termine sind verschoben, deine Kunden sehen das auf der Website.` : 'Fertig. Du bist wieder im Plan.');
+          }
+        }
+      }
       return load();
     }
     const sg = e.target.closest('[data-stamp]');

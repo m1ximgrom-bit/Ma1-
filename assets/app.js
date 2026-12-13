@@ -31,7 +31,9 @@
   const MINE_KEY = '78cuts_termine';
   const mineStored = () => { try { return JSON.parse(localStorage.getItem(MINE_KEY)) || []; } catch (e) { return []; } };
   const mineSave = list => { try { localStorage.setItem(MINE_KEY, JSON.stringify(list)); } catch (e) {} };
-  let mineAccount = [];
+  let mineAccount = [], mineDelays = {};
+  // Verspätung des Barbers für diesen Termin (Minuten), sonst 0
+  const lateFor = at => { const d = new Date(at), r = mineDelays[U.dayKey(d)]; return r && r.from_at && d.getTime() >= new Date(r.from_at).getTime() ? r.minutes : 0; };
   function renderMine(checked) {
     const now = Date.now();
     let list = mineStored().filter(x => new Date(x.at).getTime() > now - 3600000);
@@ -43,7 +45,7 @@
     $('mine').hidden = !all.length;
     $('mine').querySelector('.lbl').textContent = all.length > 1 ? 'Deine nächsten Termine' : 'Dein nächster Termin';
     $('mineList').innerHTML = all.map(x => { const d = new Date(x.at);
-      return `<div class="it">${x.moved ? '<span class="mv">Verschoben auf</span> ' : ''}${esc(U.dayLabel(U.dayKey(d), { weekday: 'long', day: 'numeric', month: 'long' }))}, ${esc(U.timeStr(d))} Uhr<small>${esc(x.service)}${x.moved ? ' · vorher ' + esc(U.dayLabel(U.dayKey(new Date(x.moved)), { weekday: 'short', day: 'numeric', month: 'numeric' })) + ' ' + esc(U.timeStr(new Date(x.moved))) + ' Uhr' : ''}</small></div>`; }).join('');
+      return `<div class="it">${x.moved ? '<span class="mv">Verschoben auf</span> ' : ''}${esc(U.dayLabel(U.dayKey(d), { weekday: 'long', day: 'numeric', month: 'long' }))}, ${esc(U.timeStr(d))} Uhr<small>${esc(x.service)}${x.moved ? ' · vorher ' + esc(U.dayLabel(U.dayKey(new Date(x.moved)), { weekday: 'short', day: 'numeric', month: 'numeric' })) + ' ' + esc(U.timeStr(new Date(x.moved))) + ' Uhr' : ''}</small>${lateFor(x.at) ? `<span class="late">Verspätung: ca. ${esc(lateFor(x.at))} Min. später, also gegen ${esc(U.timeStr(new Date(new Date(x.at).getTime() + lateFor(x.at) * 60000)))} Uhr</span>` : ''}</div>`; }).join('');
   }
   function mineAdd(sl, s) {
     const list = mineStored().filter(x => x.id !== sl.id);
@@ -201,6 +203,11 @@
       booked(sl, s, g.length);
     }
     load();
+  });
+
+  // Aktuelle Verspätung des Barbers laden
+  sb.from('day_delay').select('day,minutes,from_at').gt('minutes', 0).gte('day', U.dayKey(new Date())).then(({ data }) => {
+    mineDelays = {}; (data || []).forEach(r => { mineDelays[r.day] = r; }); renderMine();
   });
 
   // Gemerkte Termine prüfen: vom Inhaber abgesagte (wieder freie) Zeiten verschwinden

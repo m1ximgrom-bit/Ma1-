@@ -80,17 +80,20 @@
   async function load(user) {
     $('who').textContent = 'Angemeldet als ' + user.email;
     await sb.rpc('claim_my_bookings'); // ohne Konto gebuchte Termine (gleiche Telefonnummer) übernehmen
-    const [st, rw, pr, bk] = await Promise.all([
+    const [st, rw, pr, bk, dly] = await Promise.all([
       sb.from('stamps').select('id', { count: 'exact', head: true }).eq('user_id', user.id),
       sb.from('rewards').select('id', { count: 'exact', head: true }).eq('user_id', user.id),
       sb.from('profiles').select('name,phone').eq('user_id', user.id).maybeSingle(),
-      sb.from('bookings').select('id,service,moved_from,group_size,slots(starts_at)').eq('user_id', user.id)
+      sb.from('bookings').select('id,service,moved_from,group_size,slots(starts_at)').eq('user_id', user.id),
+      sb.from('day_delay').select('day,minutes,from_at').gt('minutes', 0).gte('day', U.dayKey(new Date()))
     ]);
+    const dl = {}; (dly.data || []).forEach(r => { dl[r.day] = r; });
+    const late = iso => { const d = new Date(iso), r = dl[U.dayKey(d)]; return r && r.from_at && d.getTime() >= new Date(r.from_at).getTime() ? r.minutes : 0; };
     renderCard(st.count || 0, rw.count || 0);
     if (pr.data) { $('pn').value = pr.data.name || ''; $('pp').value = pr.data.phone || ''; }
     const now = new Date();
     const up = (bk.data || []).filter(b => b.slots && new Date(b.slots.starts_at) > now).sort((a, b) => a.slots.starts_at.localeCompare(b.slots.starts_at));
-    $('myB').innerHTML = up.length ? up.map(b => { const d = new Date(b.slots.starts_at); return `<div class="bk"><div><b>${esc(U.dayLabel(U.dayKey(d), { weekday: 'long', day: 'numeric', month: 'long' }))}, ${esc(U.timeStr(d))} Uhr</b>${esc(b.service)}${b.group_size > 1 ? ' für ' + esc(b.group_size) + ' Personen' : ''}${b.moved_from ? `<span class="badge">Vom Barber verschoben, vorher ${esc(U.dayLabel(U.dayKey(new Date(b.moved_from)), { weekday: 'short', day: 'numeric', month: 'numeric' }))} ${esc(U.timeStr(new Date(b.moved_from)))} Uhr</span>` : ''}</div><button type="button" data-cancel="${esc(b.id)}">Stornieren</button></div>`; }).join('')
+    $('myB').innerHTML = up.length ? up.map(b => { const d = new Date(b.slots.starts_at); return `<div class="bk"><div><b>${esc(U.dayLabel(U.dayKey(d), { weekday: 'long', day: 'numeric', month: 'long' }))}, ${esc(U.timeStr(d))} Uhr</b>${esc(b.service)}${late(b.slots.starts_at) ? `<span class="badge late">Verspätung: ca. ${esc(late(b.slots.starts_at))} Min. später, gegen ${esc(U.timeStr(new Date(d.getTime() + late(b.slots.starts_at) * 60000)))} Uhr</span>` : ''}${b.group_size > 1 ? ' für ' + esc(b.group_size) + ' Personen' : ''}${b.moved_from ? `<span class="badge">Vom Barber verschoben, vorher ${esc(U.dayLabel(U.dayKey(new Date(b.moved_from)), { weekday: 'short', day: 'numeric', month: 'numeric' }))} ${esc(U.timeStr(new Date(b.moved_from)))} Uhr</span>` : ''}</div><button type="button" data-cancel="${esc(b.id)}">Stornieren</button></div>`; }).join('')
       : '<p class="empty">Keine kommenden Termine.</p>';
   }
 

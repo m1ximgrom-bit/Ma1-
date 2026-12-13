@@ -404,3 +404,18 @@ end;
 $$;
 revoke all on function public.claim_my_bookings() from public, anon;
 grant execute on function public.claim_my_bookings() to authenticated;
+
+-- ============ Verspätung pro Tag (Anzeige für Inhaber und Kunden) ============
+create table if not exists public.day_delay (
+  day date primary key,
+  minutes int not null default 0 check (minutes between 0 and 240),
+  from_at timestamptz,
+  updated_at timestamptz not null default now()
+);
+alter table public.day_delay enable row level security;
+drop policy if exists "verspaetung lesen" on public.day_delay;
+create policy "verspaetung lesen" on public.day_delay for select using (true);
+drop policy if exists "verspaetung inhaber" on public.day_delay;
+create policy "verspaetung inhaber" on public.day_delay for all to authenticated using (public.is_admin()) with check (public.is_admin());
+grant select on public.day_delay to anon, authenticated;
+grant insert, update, delete on public.day_delay to authenticated;
