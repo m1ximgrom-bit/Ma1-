@@ -444,16 +444,16 @@
 
   // ================= TikTok-Plan =================
   const IDEAS = [
-    ['Vorher / Nachher', 'Kunde von vorne und der Seite vor dem Schnitt, dann nach dem Styling. Schnitt genau auf den Beat.', 'barber before after'],
-    ['Fade in 15 Sekunden', 'Zeitraffer vom ganzen Fade, Handy fest auf Höhe des Ohrs. Am Ende langsam ums Profil drehen.', 'fade haircut timelapse'],
-    ['Detail-Shot Übergang', 'Nahaufnahme vom Übergang mit dem Trimmer, gutes Licht von der Seite. Zeigt deine Präzision.', 'skin fade blending close up'],
-    ['Bart in Form', 'Bart vorher, Konturen mit dem Rasiermesser, Ergebnis. Nur bei „Haarschnitt + Bart“.', 'beard lineup barber'],
-    ['Reaktion des Kunden', 'Spiegel-Moment: Kunde sieht den fertigen Schnitt zum ersten Mal. Nur mit Einverständnis!', 'barber client reaction'],
-    ['POV: Barber', 'Handy am Kopf oder auf der Brust, du schneidest aus deiner Sicht.', 'pov barber'],
-    ['Tool-Check', 'Deine Maschinen und Scheren auf dem Tisch, kurz erklären, wofür was ist.', 'barber tools setup'],
-    ['Freie Termine', 'Kurzer Clip: „Diese Woche noch Termine frei, Link in Bio“ mit Blick auf die Website.', 'barber booking link in bio'],
-    ['Stempelkarte', '„Jeder 10. Schnitt ist gratis“: zeig die Stempelkarte auf dem Handy.', 'barber loyalty card'],
-    ['Ein Tag als Barber', 'Mehrere kurze Clips über den Tag: Aufschließen, erster Kunde, Feierabend.', 'day in the life barber']
+    ['Vorher / Nachher', 'Kunde von vorne und der Seite vor dem Schnitt, dann nach dem Styling. Schnitt genau auf den Beat.', 'barberbeforeandafter'],
+    ['Fade in 15 Sekunden', 'Zeitraffer vom ganzen Fade, Handy fest auf Höhe des Ohrs. Am Ende langsam ums Profil drehen.', 'fadehaircut'],
+    ['Detail-Shot Übergang', 'Nahaufnahme vom Übergang mit dem Trimmer, gutes Licht von der Seite. Zeigt deine Präzision.', 'skinfade'],
+    ['Bart in Form', 'Bart vorher, Konturen mit dem Rasiermesser, Ergebnis. Nur bei „Haarschnitt + Bart“.', 'beardlineup'],
+    ['Reaktion des Kunden', 'Spiegel-Moment: Kunde sieht den fertigen Schnitt zum ersten Mal. Nur mit Einverständnis!', 'barberreaction'],
+    ['POV: Barber', 'Handy am Kopf oder auf der Brust, du schneidest aus deiner Sicht.', 'povbarber'],
+    ['Tool-Check', 'Deine Maschinen und Scheren auf dem Tisch, kurz erklären, wofür was ist.', 'barbertools'],
+    ['Freie Termine', 'Kurzer Clip: „Diese Woche noch Termine frei, Link in Bio“ mit Blick auf die Website.', 'barbershop'],
+    ['Stempelkarte', '„Jeder 10. Schnitt ist gratis“: zeig die Stempelkarte auf dem Handy.', 'barberlife'],
+    ['Ein Tag als Barber', 'Mehrere kurze Clips über den Tag: Aufschließen, erster Kunde, Feierabend.', 'dayinthelifeofabarber']
   ];
   const ttGoal = () => { try { return +localStorage.getItem('78cuts_tt_goal') || 3; } catch (err) { return 3; } };
   function weekStart() { const t = U.dayKey(new Date()), wd = (new Date(t + 'T12:00:00Z').getUTCDay() + 6) % 7; return U.dayKey(new Date(Date.now() - wd * 86400000)); }
@@ -470,12 +470,13 @@
       return `<div class="tt"><div class="top"><b>${esc(x.name)}</b><span>${esc(when(x.slots.starts_at))} Uhr · ${esc(x.service)}</span></div>
         <label class="ck"><input type="checkbox" data-filmok="${esc(x.id)}" ${x.film_ok ? 'checked' : ''}><span>Kunde ist einverstanden, dass ich filme und poste</span></label>
         <select data-idea="${esc(x.id)}"><option value="">Idee wählen …</option>${IDEAS.map(([t]) => `<option ${x.film_idea === t ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select>
-        ${x.film_idea ? `<p class="note">${esc((IDEAS.find(i => i[0] === x.film_idea) || ['', ''])[1])} <a href="https://www.tiktok.com/search?q=${encodeURIComponent((IDEAS.find(i => i[0] === x.film_idea) || ['', '', ''])[2])}" target="_blank" rel="noopener">▶ Beispiele ansehen</a></p>` : ''}
+        ${x.film_idea ? `<p class="note">${esc((IDEAS.find(i => i[0] === x.film_idea) || ['', ''])[1])} <a href="https://www.tiktok.com/tag/${encodeURIComponent((IDEAS.find(i => i[0] === x.film_idea) || ['', '', 'barbertok'])[2])}" target="_blank" rel="noopener">▶ Beispiele ansehen</a></p>` : ''}
         <div class="steps">${['geplant', 'gefilmt', 'gepostet'].map(s => `<button type="button" class="chip" data-fst="${s}" data-id="${esc(x.id)}" aria-pressed="${s === st}" ${s !== 'geplant' && !x.film_ok ? 'disabled' : ''}>${s === 'geplant' ? '📝 geplant' : s === 'gefilmt' ? '🎥 gefilmt' : '✅ gepostet'}</button>`).join('')}<button type="button" class="mini" data-film="${esc(x.id)}" aria-pressed="true">Nicht filmen</button></div></div>`;
     }).join('') : '<p class="empty">Noch nichts geplant. Tipp im Tagesplan bei einem Kunden auf „🎬 Filmen“.</p>';
-    const tk = q => 'https://www.tiktok.com/search?q=' + encodeURIComponent(q);
-    $('ttIdeas').innerHTML = `<div class="ttlinks"><a href="https://ads.tiktok.com/business/creativecenter/inspiration/popular/music/pc/en" target="_blank" rel="noopener">🎵 Aktuelle Trend-Sounds</a><a href="https://ads.tiktok.com/business/creativecenter/inspiration/popular/hashtag/pc/en" target="_blank" rel="noopener"># Trend-Hashtags</a><a href="${tk('barber bremerhaven')}" target="_blank" rel="noopener">✂ Barber in Bremerhaven</a></div>`
-      + IDEAS.map(([t, d, q]) => `<details><summary>${esc(t)}</summary><p>${esc(d)}</p><div class="ttlinks"><a href="${tk(q)}" target="_blank" rel="noopener">▶ Beispiele auf TikTok</a><a href="https://www.instagram.com/explore/tags/${encodeURIComponent(q.replace(/\s+/g, ''))}/" target="_blank" rel="noopener">Beispiele auf Instagram</a></div></details>`).join('');
+    // Hashtag-Seiten öffnen sich zuverlässig in der TikTok- und Instagram-App
+    const tk = tag => 'https://www.tiktok.com/tag/' + encodeURIComponent(tag), ig = tag => 'https://www.instagram.com/explore/tags/' + encodeURIComponent(tag) + '/';
+    $('ttIdeas').innerHTML = `<div class="ttlinks"><a href="${tk('barbertok')}" target="_blank" rel="noopener">#barbertok</a><a href="${tk('fade')}" target="_blank" rel="noopener">#fade</a><a href="${tk('bremerhaven')}" target="_blank" rel="noopener">#bremerhaven</a><a href="https://www.tiktok.com/@grb.maxim" target="_blank" rel="noopener">Mein TikTok</a></div>`
+      + IDEAS.map(([t, d, q]) => `<details><summary>${esc(t)}</summary><p>${esc(d)}</p><div class="ttlinks"><a href="${tk(q)}" target="_blank" rel="noopener">▶ #${esc(q)} auf TikTok</a><a href="${ig(q)}" target="_blank" rel="noopener">#${esc(q)} auf Instagram</a></div></details>`).join('');
   }
   async function patchBooking(id, fields) {
     const { error } = await sb.from('bookings').update(fields).eq('id', id);
