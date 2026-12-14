@@ -11,6 +11,19 @@
     return o;
   };
 
+  // Social-Links: auf dem Handy zuerst die App öffnen, sonst die Webseite
+  document.addEventListener('click', e => {
+    const a = e.target.closest && e.target.closest('a[data-app]');
+    if (!a || !/iPhone|iPad|iPod|Android/i.test(navigator.userAgent)) return;
+    e.preventDefault();
+    const web = a.href;
+    let left = false;
+    const onHide = () => { left = true; };
+    document.addEventListener('visibilitychange', onHide, { once: true });
+    location.href = a.dataset.app;
+    setTimeout(() => { document.removeEventListener('visibilitychange', onHide); if (!left && !document.hidden) location.href = web; }, 1500);
+  });
+
   window.U = {
     pad,
     $: id => document.getElementById(id),

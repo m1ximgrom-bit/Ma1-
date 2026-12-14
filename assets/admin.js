@@ -470,13 +470,13 @@
       return `<div class="tt"><div class="top"><b>${esc(x.name)}</b><span>${esc(when(x.slots.starts_at))} Uhr · ${esc(x.service)}</span></div>
         <label class="ck"><input type="checkbox" data-filmok="${esc(x.id)}" ${x.film_ok ? 'checked' : ''}><span>Kunde ist einverstanden, dass ich filme und poste</span></label>
         <select data-idea="${esc(x.id)}"><option value="">Idee wählen …</option>${IDEAS.map(([t]) => `<option ${x.film_idea === t ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select>
-        ${x.film_idea ? `<p class="note">${esc((IDEAS.find(i => i[0] === x.film_idea) || ['', ''])[1])} <a href="https://www.tiktok.com/tag/${encodeURIComponent((IDEAS.find(i => i[0] === x.film_idea) || ['', '', 'barbertok'])[2])}" target="_blank" rel="noopener">▶ Beispiele ansehen</a></p>` : ''}
+        ${x.film_idea ? `<p class="note">${esc((IDEAS.find(i => i[0] === x.film_idea) || ['', ''])[1])} <a href="https://www.tiktok.com/tag/${encodeURIComponent((IDEAS.find(i => i[0] === x.film_idea) || ['', '', 'barbertok'])[2])}" rel="noopener">▶ Beispiele ansehen</a></p>` : ''}
         <div class="steps">${['geplant', 'gefilmt', 'gepostet'].map(s => `<button type="button" class="chip" data-fst="${s}" data-id="${esc(x.id)}" aria-pressed="${s === st}" ${s !== 'geplant' && !x.film_ok ? 'disabled' : ''}>${s === 'geplant' ? '📝 geplant' : s === 'gefilmt' ? '🎥 gefilmt' : '✅ gepostet'}</button>`).join('')}<button type="button" class="mini" data-film="${esc(x.id)}" aria-pressed="true">Nicht filmen</button></div></div>`;
     }).join('') : '<p class="empty">Noch nichts geplant. Tipp im Tagesplan bei einem Kunden auf „🎬 Filmen“.</p>';
     // Hashtag-Seiten öffnen sich zuverlässig in der TikTok- und Instagram-App
     const tk = tag => 'https://www.tiktok.com/tag/' + encodeURIComponent(tag), ig = tag => 'https://www.instagram.com/explore/tags/' + encodeURIComponent(tag) + '/';
-    $('ttIdeas').innerHTML = `<div class="ttlinks"><a href="${tk('barbertok')}" target="_blank" rel="noopener">#barbertok</a><a href="${tk('fade')}" target="_blank" rel="noopener">#fade</a><a href="${tk('bremerhaven')}" target="_blank" rel="noopener">#bremerhaven</a><a href="https://www.tiktok.com/@grb.maxim" target="_blank" rel="noopener">Mein TikTok</a></div>`
-      + IDEAS.map(([t, d, q]) => `<details><summary>${esc(t)}</summary><p>${esc(d)}</p><div class="ttlinks"><a href="${tk(q)}" target="_blank" rel="noopener">▶ #${esc(q)} auf TikTok</a><a href="${ig(q)}" target="_blank" rel="noopener">#${esc(q)} auf Instagram</a></div></details>`).join('');
+    $('ttIdeas').innerHTML = `<div class="ttlinks"><a href="${tk('barbertok')}" rel="noopener">#barbertok</a><a href="${tk('fade')}" rel="noopener">#fade</a><a href="${tk('bremerhaven')}" rel="noopener">#bremerhaven</a><a href="https://www.tiktok.com/@grb.maxim" rel="noopener">Mein TikTok</a></div>`
+      + IDEAS.map(([t, d, q]) => `<details><summary>${esc(t)}</summary><p>${esc(d)}</p><div class="ttlinks"><a href="${tk(q)}" rel="noopener">▶ #${esc(q)} auf TikTok</a><a href="${ig(q)}" data-app="instagram://tag?name=${encodeURIComponent(q)}" rel="noopener">#${esc(q)} auf Instagram</a></div></details>`).join('');
   }
   async function patchBooking(id, fields) {
     const { error } = await sb.from('bookings').update(fields).eq('id', id);
