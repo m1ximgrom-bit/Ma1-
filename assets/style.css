@@ -331,3 +331,6 @@ nav ul + .navlogin{margin-left:0}
 .ideas summary{min-height:48px;display:flex;align-items:center;font-weight:600;cursor:pointer}
 .ideas p{margin:0 0 12px;color:var(--mute)}
 .mini.film[aria-pressed=true]{background:#2a1530;border-color:#7a3a8a;color:#f0c8ff}
+.ttlinks{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 12px}
+.ttlinks a{display:inline-flex;align-items:center;min-height:40px;padding:0 14px;border-radius:999px;background:var(--card);border:1px solid var(--line);color:var(--ink);text-decoration:none;font-weight:600;font-size:14px}
+.tt .note a{color:#9fd3ff}
