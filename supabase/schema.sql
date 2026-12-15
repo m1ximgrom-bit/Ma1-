@@ -502,3 +502,33 @@ grant usage on schema public to service_role;
 grant select on public.bookings, public.slots, public.day_delay, public.notify_config to service_role;
 grant select, insert, update, delete on public.push_subs, public.push_log to service_role;
 -- VAPID-Schlüssel (einmalig, privat!): update public.notify_config set vapid_keys = '<JSON aus generate-vapid-keys>' where id = 1;
+
+-- Kunden ohne Termin (vom Inhaber nachgetragen)
+alter table public.bookings add column if not exists walk_in boolean not null default false;
+
+create or replace function public.add_walk_in(
+  p_at timestamptz, p_service text, p_name text, p_phone text,
+  p_price numeric, p_note text, p_done boolean)
+returns uuid
+language plpgsql security definer set search_path to 'public'
+as $$
+declare v_slot uuid; v_booked boolean; v_id uuid;
+begin
+  if not public.is_admin() then raise exception 'forbidden'; end if;
+  if coalesce(length(trim(p_name)),0) < 1 then raise exception 'name'; end if;
+  select id, booked into v_slot, v_booked from slots where starts_at = p_at for update;
+  if found then
+    if v_booked then raise exception 'taken'; end if;
+    update slots set booked = true where id = v_slot;
+  else
+    insert into slots (starts_at, booked) values (p_at, true) returning id into v_slot;
+  end if;
+  insert into bookings (slot_id, service, name, phone, price, note, walk_in, done)
+  values (v_slot, p_service, left(trim(p_name),80), left(coalesce(trim(p_phone),''),40),
+          p_price, nullif(left(trim(coalesce(p_note,'')),300),''), true, coalesce(p_done,false))
+  returning id into v_id;
+  return v_id;
+end;
+$$;
+revoke all on function public.add_walk_in(timestamptz,text,text,text,numeric,text,boolean) from public, anon;
+grant execute on function public.add_walk_in(timestamptz,text,text,text,numeric,text,boolean) to authenticated;

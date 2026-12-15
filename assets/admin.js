@@ -39,7 +39,7 @@
     const from = U.toInstant(U.dayKey(new Date()), '00:00').toISOString();
     const [s, b, st, rw, cn, cu, dl] = await Promise.all([
       sb.from('slots').select('id,starts_at,booked').gte('starts_at', from).order('starts_at'),
-      sb.from('bookings').select('id,slot_id,service,name,phone,note,user_id,done,group_size,group_pos,moved_from,price,done_at,started_at,film,film_ok,film_status,film_idea,slots(starts_at)'),
+      sb.from('bookings').select('id,slot_id,service,name,phone,note,user_id,done,group_size,group_pos,moved_from,price,done_at,started_at,film,film_ok,film_status,film_idea,walk_in,slots(starts_at)'),
       sb.from('stamps').select('user_id,booking_id'),
       sb.from('rewards').select('user_id'),
       sb.from('customer_notes').select('phone_key,note'),
@@ -61,13 +61,14 @@
     renderCustomers();
     renderReview();
     renderTikTok();
+    renderWalkins();
     const list = b.data.filter(x => x.slots && !x.done && new Date(x.slots.starts_at) >= new Date(from))
       .sort((x, y) => x.slots.starts_at.localeCompare(y.slots.starts_at));
     $('oBookings').innerHTML = list.length ? list.map(x => {
       const d = new Date(x.slots.starts_at);
       const need = window.CONFIG.STAMPS_NEEDED, cur = x.user_id ? Math.max(0, stampCount[x.user_id] || 0) : null;
       const card = x.user_id ? `<span class="badge">Stempel ${Math.min(cur, need)}/${need}</span>` : '';
-      return `<div class="bk"><div><b>${esc(U.dayLabel(U.dayKey(d), { weekday: 'short', day: 'numeric', month: 'short' }))}, ${esc(U.timeStr(d))} Uhr · ${esc(x.service)}${x.group_size > 1 ? ` · Person ${esc(x.group_pos)}/${esc(x.group_size)}` : ''}</b>${esc(x.name)}${card} · <a href="tel:${esc(x.phone.replace(/[^\d+]/g, ''))}">${esc(x.phone)}</a>${x.note ? ' · ' + esc(x.note) : ''}${x.moved_from ? `<span class="badge">verschoben, vorher ${esc(when(x.moved_from))}</span>` : ''}${noteHtml(x.phone)}</div><div class="acts">${actsHtml(x)}</div><div class="edit" hidden></div></div>`;
+      return `<div class="bk"><div><b>${esc(U.dayLabel(U.dayKey(d), { weekday: 'short', day: 'numeric', month: 'short' }))}, ${esc(U.timeStr(d))} Uhr · ${esc(x.service)}${x.group_size > 1 ? ` · Person ${esc(x.group_pos)}/${esc(x.group_size)}` : ''}</b>${esc(x.name)}${card}${x.phone ? ` · <a href="tel:${esc(x.phone.replace(/[^\d+]/g, ''))}">${esc(x.phone)}</a>` : ''}${x.walk_in ? ' <span class="badge">ohne Termin</span>' : ''}${x.note ? ' · ' + esc(x.note) : ''}${x.moved_from ? `<span class="badge">verschoben, vorher ${esc(when(x.moved_from))}</span>` : ''}${noteHtml(x.phone)}</div><div class="acts">${actsHtml(x)}</div><div class="edit" hidden></div></div>`;
     }).join('') : '<p class="empty">Noch keine kommenden Buchungen.</p>';
   }
 
@@ -108,7 +109,7 @@
         x.done ? '<span class="badge">erledigt</span>' : `<button type="button" data-done="${esc(x.id)}">Fertig</button>`,
         x.done && acctOf(x) && !stamped.has(x.id) ? `<button type="button" data-stamp="${esc(x.id)}" data-user="${esc(acctOf(x))}">Stempel geben</button>` : '',
         x.user_id && cur >= need ? `<button type="button" data-reward="${esc(x.user_id)}">Gratis-Schnitt einlösen</button>` : '',
-        `<button type="button" data-note="${esc(x.id)}">Notiz</button>`,
+        x.phone ? `<button type="button" data-note="${esc(x.id)}">Notiz</button>` : '',
         `<button type="button" data-price="${esc(x.id)}">Preis: ${esc(priceOf(x))} €</button>`,
         x.done ? '' : `<button type="button" data-move="${esc(x.id)}">Verschieben</button>`,
         x.done ? '' : `<button type="button" data-cancel="${esc(x.id)}" data-slot="${esc(x.slot_id)}">Stornieren</button>`
@@ -151,7 +152,7 @@
         return `<div class="ag${past || x.done ? ' past' : ''}${x.started_at && !x.done ? ' live' : ''}"><time>${esc(s.time)}<small>bis ${esc(end)}</small>${late ? `<small class="late">→ ca. ${esc(U.timeStr(new Date(s.at + late * 60000)))}</small>` : ''}</time><div>
           <b>${esc(x.name)}</b>${x.group_size > 1 ? ` <span class="badge">Person ${esc(x.group_pos)}/${esc(x.group_size)}</span>` : ''}${x.done ? ' <span class="badge">erledigt</span>' : ''}
           <span class="sv${bart ? ' bart' : ''}">${bart ? 'Haarschnitt + Bart' : esc(x.service)} · ${esc(priceOf(x))} €${x.price != null ? ' (angepasst)' : ''}</span>
-          <a href="tel:${esc(x.phone.replace(/[^\d+]/g, ''))}">${esc(x.phone)}</a>${x.note ? `<em>„${esc(x.note)}“</em>` : ''}${x.moved_from ? '<span class="badge">verschoben</span>' : ''}${noteHtml(x.phone)}
+          ${x.phone ? `<a href="tel:${esc(x.phone.replace(/[^\d+]/g, ''))}">${esc(x.phone)}</a>` : ''}${x.walk_in ? '<span class="badge">ohne Termin</span>' : ''}${x.note ? `<em>„${esc(x.note)}“</em>` : ''}${x.moved_from ? '<span class="badge">verschoben</span>' : ''}${noteHtml(x.phone)}
           <div class="quick">${quickHtml(x)}<button type="button" class="mini film" data-film="${esc(x.id)}" aria-pressed="${!!x.film}">🎬 ${x.film ? 'wird gefilmt' : 'Filmen'}</button><button type="button" class="tgl" data-tgl>Bearbeiten</button><button type="button" class="mini del" data-cancel="${esc(x.id)}" data-slot="${esc(x.slot_id)}">Termin löschen</button></div>
           <div class="acts" hidden>${actsHtml(x)}</div><div class="edit" hidden></div></div></div>`;
       }).join('') + doneTgl;
@@ -392,11 +393,57 @@
     }
     const b = e.target.closest('[data-cancel]'); if (!b) return;
     if (b.dataset.sure !== '1') { b.dataset.sure = '1'; b.textContent = /löschen/.test(b.textContent) ? 'Wirklich löschen?' : 'Wirklich stornieren?'; return; }
+    if ((bookings.find(y => y.id === b.dataset.cancel) || {}).walk_in) {
+      // Kunde ohne Termin: Zeit ganz entfernen, damit sie nicht online buchbar wird
+      const { error } = await sb.from('slots').delete().eq('id', b.dataset.slot);
+      if (error) U.show($('oMsg'), false, 'Löschen hat nicht geklappt.');
+      return load();
+    }
     const r1 = await sb.from('bookings').delete().eq('id', b.dataset.cancel);
     const r2 = r1.error ? r1 : await sb.from('slots').update({ booked: false }).eq('id', b.dataset.slot);
     if (r2.error) U.show($('oMsg'), false, 'Stornieren hat nicht geklappt.');
     load();
   }
+
+  // ================= Kunden ohne Termin =================
+  const C78 = window.CONFIG;
+  $('wSvc').innerHTML = C78.SERVICES.map(s => `<option value="${esc(s.name)}" data-price="${s.price}">${esc(s.name)} · ${esc(s.price)} €</option>`).join('');
+  $('wPrice').value = String(C78.SERVICES[0].price).replace('.', ',');
+  $('wSvc').addEventListener('change', () => { const o = $('wSvc').selectedOptions[0]; if (o) $('wPrice').value = o.dataset.price.replace('.', ','); });
+  function walkDefaults() {
+    const [h, m] = U.timeStr(new Date()).split(':').map(Number), t = Math.floor((h * 60 + m) / 5) * 5;
+    $('wDay').value = U.dayKey(new Date());
+    $('wTime').value = pad(Math.floor(t / 60)) + ':' + pad(t % 60);
+  }
+  walkDefaults();
+  function renderWalkins() {
+    const today = U.dayKey(new Date());
+    const list = bookings.filter(x => x.walk_in && x.slots && U.dayKey(new Date(x.slots.starts_at)) === today)
+      .sort((a, b) => a.slots.starts_at.localeCompare(b.slots.starts_at));
+    $('wList').innerHTML = list.length ? list.map(x => `<div class="bk"><div><b>${esc(U.timeStr(new Date(x.slots.starts_at)))} Uhr · ${esc(x.name)}</b>${esc(x.service)} · ${esc(priceOf(x))} €${x.done ? ' <span class="badge">fertig</span>' : ''}</div><div class="acts">${x.done ? '' : `<button type="button" data-done="${esc(x.id)}">Fertig</button>`}<button type="button" data-cancel="${esc(x.id)}" data-slot="${esc(x.slot_id)}">Löschen</button></div></div>`).join('')
+      : '<p class="empty">Heute noch keine Kunden ohne Termin.</p>';
+  }
+  $('wList').addEventListener('click', e => onAct(e));
+  $('wForm').addEventListener('submit', async e => {
+    e.preventDefault();
+    const pr = parseFloat($('wPrice').value.replace(',', '.'));
+    if (isNaN(pr) || pr < 0 || pr >= 1000) return U.show($('wMsg'), false, 'Bitte gib einen gültigen Preis ein.');
+    const d = $('wDay').value, t = $('wTime').value, name = $('wName').value.trim();
+    if (!d || !t || !name) return U.show($('wMsg'), false, 'Bitte fülle Name, Tag und Uhrzeit aus.');
+    const btn = e.target.querySelector('[type=submit]'); btn.disabled = true;
+    const { error } = await sb.rpc('add_walk_in', {
+      p_at: U.toInstant(d, t).toISOString(), p_service: $('wSvc').value, p_name: name,
+      p_phone: $('wPhone').value.trim(), p_price: pr === svcOf($('wSvc').value).price ? null : pr,
+      p_note: $('wNote').value.trim(), p_done: $('wDone').checked
+    });
+    btn.disabled = false;
+    if (error) return U.show($('wMsg'), false, /taken/.test(error.message) ? 'Um diese Uhrzeit ist schon ein Kunde eingetragen. Nimm eine Minute später.' : 'Eintragen hat nicht geklappt.');
+    U.show($('wMsg'), true, `${name} ist eingetragen und steht jetzt in „Mein Tag“ (und unter „Heute“).`);
+    $('wName').value = ''; $('wPhone').value = ''; $('wNote').value = '';
+    walkDefaults();
+    ovDay = d; rvDay = d;
+    load();
+  });
 
   // ================= Reiter =================
   $('tabs').addEventListener('click', e => {
@@ -466,7 +513,7 @@
         const t = s.timed.find(y => y.id === x.id);
         const st = !x.done ? '<span class="pill gray">offen</span>' : !t ? '<span class="pill">fertig</span>'
           : `<span class="pill ${t.diff <= 5 ? 'ok' : t.diff <= 15 ? 'warn' : 'bad'}">fertig ${esc(U.timeStr(new Date(t.end)))} · ${esc(sign(t.diff))} Min.</span>`;
-        return `<div class="tlr"><time>${esc(U.timeStr(new Date(x.at)))}</time><span>${esc(x.name)}<small>${esc(x.service)} · ${esc(priceOf(x))} €${t && t.dur ? ` · ${esc(t.dur)} Min.` : ''}</small></span>${st}</div>`;
+        return `<div class="tlr"><time>${esc(U.timeStr(new Date(x.at)))}</time><span>${esc(x.name)}${x.walk_in ? ' <span class="badge">ohne Termin</span>' : ''}<small>${esc(x.service)} · ${esc(priceOf(x))} €${t && t.dur ? ` · ${esc(t.dur)} Min.` : ''}</small></span>${st}</div>`;
       }).join('') || '<p class="empty">An diesem Tag gab es keine Termine.</p>'}</div>`;
     // Woche
     const ds = [];
