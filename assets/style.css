@@ -345,3 +345,14 @@ nav ul + .navlogin{margin-left:0}
 .delayNow::before{content:"⏱"}
 .agenda .showdone{margin-top:12px}
 #wkState{flex-wrap:wrap}
+/* Inhaber: Monat + Sparplan */
+#moMonths{display:flex;gap:8px;overflow-x:auto;padding-bottom:6px;margin-bottom:12px}
+.svg{border:1px solid var(--line);border-radius:14px;padding:14px;margin-bottom:10px;display:grid;gap:10px}
+.svg .top{display:flex;flex-wrap:wrap;justify-content:space-between;gap:4px 10px}
+.svg .top span{color:var(--mute);font-size:14px}
+.svg .meter{margin:0}
+.svg .note{margin:0}
+.svg .acts{display:flex;flex-wrap:wrap;gap:6px}
+#svHist .tlr{grid-template-columns:56px 1fr auto auto}
+#svTop .tlr .mini{white-space:nowrap}
+.svadd summary{cursor:pointer;font-weight:600;padding:10px 0;color:var(--silver)}
