@@ -6,7 +6,7 @@
 <meta name="robots" content="noindex">
 <title>78 cuts · Inhaber-Bereich</title>
 <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="assets/style.css?v=20261215c">
+<link rel="stylesheet" href="assets/style.css?v=20261215d">
 </head>
 <body>
 <nav><div class="wrap">
@@ -28,6 +28,7 @@
   <div class="head"><h2>Inhaber-Bereich</h2></div>
   <div class="tabs" id="tabs" role="tablist">
     <button type="button" data-tab="heute" aria-pressed="true">📅 Heute</button>
+    <button type="button" data-tab="lauf" aria-pressed="false">🚶 Laufkunde</button>
     <button type="button" data-tab="tag" aria-pressed="false">📊 Mein Tag</button>
     <button type="button" data-tab="tiktok" aria-pressed="false">🎬 TikTok</button>
     <button type="button" data-tab="kunden" aria-pressed="false">👥 Kunden</button>
@@ -39,6 +40,38 @@
     <div class="tiles" id="ovTiles"></div>
     <div class="chips" id="ovDays"></div>
     <div class="agenda" id="ovAgenda"><p class="empty">Wird geladen …</p></div>
+  </div>
+  <div class="panel ov" data-pane="lauf" hidden>
+    <p class="step">Laufkunde eintragen</p>
+    <p class="note">Für Kunden, die ohne Online-Termin vorbeikommen. Sie erscheinen danach in deinem Tagesplan, bei „Mein Tag“ und im Umsatz. Hat der Kunde ein Konto mit derselben Telefonnummer, kannst du ihm auch einen Stempel geben.</p>
+    <form id="wkForm" autocomplete="off">
+      <label class="f" for="wkName">Name</label>
+      <input type="text" id="wkName" list="wkPeople" required maxlength="80" placeholder="z. B. Ali">
+      <datalist id="wkPeople"></datalist>
+      <label class="f" for="wkPhone">Telefon <span class="note">(freiwillig)</span></label>
+      <input type="tel" id="wkPhone" maxlength="40" placeholder="nur wenn du sie hast">
+      <label class="f">Leistung</label>
+      <div class="chips" id="wkSvc"></div>
+      <div class="grid2">
+        <div><label class="f" for="wkDate">Tag</label><input type="date" id="wkDate"></div>
+        <div><label class="f" for="wkTime">Uhrzeit</label><input type="time" id="wkTime"></div>
+      </div>
+      <p><button type="button" class="mini" id="wkNow">Jetzt</button></p>
+      <label class="f">Wie weit bist du?</label>
+      <div class="chips" id="wkState">
+        <button type="button" class="chip" data-st="live" aria-pressed="true">✂ Sitzt gerade im Stuhl</button>
+        <button type="button" class="chip" data-st="done" aria-pressed="false">✓ Schon fertig</button>
+        <button type="button" class="chip" data-st="wait" aria-pressed="false">⏳ Kommt gleich dran</button>
+      </div>
+      <div class="grid2">
+        <div><label class="f" for="wkPrice">Preis in €</label><input type="number" id="wkPrice" inputmode="decimal" min="0" max="999" step="0.5"></div>
+        <div><label class="f" for="wkNote">Notiz</label><input type="text" id="wkNote" maxlength="300" placeholder="freiwillig"></div>
+      </div>
+      <div id="wkClash"></div>
+      <p><button class="btn" type="submit" id="wkSave" style="width:100%;margin-top:14px">Laufkunde eintragen</button></p>
+    </form>
+    <p class="step" style="margin-top:24px">Laufkunden heute</p>
+    <div id="wkList"><p class="empty">Wird geladen …</p></div>
   </div>
   <div class="panel ov" data-pane="tag" hidden>
     <p class="step">Mein Tag</p>
@@ -88,9 +121,9 @@
 
 <section id="setup" hidden><div class="wrap"><p class="empty">Die Datenbank ist noch nicht verbunden. Trage in config.js die Supabase-Daten ein.</p></div></section>
 
-<script src="config.js?v=20261215c"></script>
+<script src="config.js?v=20261215d"></script>
 <script src="assets/vendor/supabase.js"></script>
-<script src="assets/common.js?v=20261215c"></script>
-<script src="assets/admin.js?v=20261215c"></script>
+<script src="assets/common.js?v=20261215d"></script>
+<script src="assets/admin.js?v=20261215d"></script>
 </body>
 </html>

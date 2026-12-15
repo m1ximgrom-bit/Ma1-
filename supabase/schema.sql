@@ -502,3 +502,10 @@ grant usage on schema public to service_role;
 grant select on public.bookings, public.slots, public.day_delay, public.notify_config to service_role;
 grant select, insert, update, delete on public.push_subs, public.push_log to service_role;
 -- VAPID-Schlüssel (einmalig, privat!): update public.notify_config set vapid_keys = '<JSON aus generate-vapid-keys>' where id = 1;
+
+-- ============ Laufkunden (ohne Online-Termin, vom Inhaber eingetragen) ============
+alter table public.bookings add column if not exists walk_in boolean not null default false;
+alter table public.bookings add column if not exists freed_slots timestamptz[]; -- für den Laufkunden gesperrte Online-Zeiten
+alter table public.slots add column if not exists walk_in boolean not null default false; -- Zeit nur für einen Laufkunden angelegt
+-- notify_new_booking überspringt Laufkunden (keine ntfy-Nachricht an dich selbst):
+--   if new.group_pos > 1 or new.walk_in then return new; end if;

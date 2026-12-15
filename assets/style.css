@@ -344,3 +344,4 @@ nav ul + .navlogin{margin-left:0}
 .delayNow{display:flex;align-items:center;gap:8px;width:fit-content;margin:-8px 0 18px!important;padding:8px 14px;border-radius:12px;background:#3a2a12;border:1px solid #5a4220;color:#ffd28a;font-size:15px!important;font-weight:600}
 .delayNow::before{content:"⏱"}
 .agenda .showdone{margin-top:12px}
+#wkState{flex-wrap:wrap}
