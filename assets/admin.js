@@ -38,7 +38,7 @@
     const from = U.toInstant(U.dayKey(new Date()), '00:00').toISOString();
     const [s, b, st, rw, cn, cu, dl] = await Promise.all([
       sb.from('slots').select('id,starts_at,booked').gte('starts_at', from).order('starts_at'),
-      sb.from('bookings').select('id,slot_id,service,name,phone,note,user_id,done,group_size,group_pos,moved_from,price,done_at,film,film_ok,film_status,film_idea,slots(starts_at)'),
+      sb.from('bookings').select('id,slot_id,service,name,phone,note,user_id,done,group_size,group_pos,moved_from,price,done_at,started_at,film,film_ok,film_status,film_idea,slots(starts_at)'),
       sb.from('stamps').select('user_id,booking_id'),
       sb.from('rewards').select('user_id'),
       sb.from('customer_notes').select('phone_key,note'),
@@ -92,7 +92,8 @@
 
   // Schnellknöpfe im Tagesplan: 1. Fertig, 2. Stempel geben (nur mit Kundenkonto)
   function quickHtml(x) {
-    if (!x.done) return `<button type="button" class="donebtn" data-done="${esc(x.id)}">✓ Fertig</button>`;
+    if (!x.done && !x.started_at) return `<button type="button" class="donebtn start" data-start="${esc(x.id)}">▶ Kunde ist da – Start</button><button type="button" class="mini" data-done="${esc(x.id)}">gleich Fertig</button>`;
+    if (!x.done) return `<span class="livemark">✂ Läuft seit ${esc(U.timeStr(new Date(x.started_at)))}</span><button type="button" class="donebtn" data-done="${esc(x.id)}">✓ Fertig</button><button type="button" class="mini" data-unstart="${esc(x.id)}">Start zurücknehmen</button>`;
     const acct = acctOf(x);
     if (stamped.has(x.id)) return `<span class="donemark">✓ Fertig · Stempel vergeben</span><button type="button" class="mini" data-unstamp="${esc(x.id)}">Stempel zurücknehmen</button>`;
     return '<span class="donemark">✓ Fertig</span>' + (acct ? `<button type="button" class="donebtn stamp" data-stamp="${esc(x.id)}" data-user="${esc(acct)}">✂ Stempel geben</button>` : '')
@@ -141,7 +142,7 @@
         const dly = delays[ovDay], late = x && !x.done && dly && dly.minutes > 0 && dly.from_at && s.at >= new Date(dly.from_at).getTime() ? dly.minutes : 0;
         if (!x) return `<div class="ag free${past ? ' past' : ''}"><time>${esc(s.time)}</time><div>frei${past ? '' : ` <button type="button" class="mini" data-delslot="${esc(s.id)}">Zeit entfernen</button>`}</div></div>`;
         const sv = svcOf(x.service), end = U.timeStr(new Date(s.at + sv.min * 60000)), bart = /bart/i.test(x.service);
-        return `<div class="ag${past || x.done ? ' past' : ''}"><time>${esc(s.time)}<small>bis ${esc(end)}</small>${late ? `<small class="late">→ ca. ${esc(U.timeStr(new Date(s.at + late * 60000)))}</small>` : ''}</time><div>
+        return `<div class="ag${past || x.done ? ' past' : ''}${x.started_at && !x.done ? ' live' : ''}"><time>${esc(s.time)}<small>bis ${esc(end)}</small>${late ? `<small class="late">→ ca. ${esc(U.timeStr(new Date(s.at + late * 60000)))}</small>` : ''}</time><div>
           <b>${esc(x.name)}</b>${x.group_size > 1 ? ` <span class="badge">Person ${esc(x.group_pos)}/${esc(x.group_size)}</span>` : ''}${x.done ? ' <span class="badge">erledigt</span>' : ''}
           <span class="sv${bart ? ' bart' : ''}">${bart ? 'Haarschnitt + Bart' : esc(x.service)} · ${esc(priceOf(x))} €${x.price != null ? ' (angepasst)' : ''}</span>
           <a href="tel:${esc(x.phone.replace(/[^\d+]/g, ''))}">${esc(x.phone)}</a>${x.note ? `<em>„${esc(x.note)}“</em>` : ''}${x.moved_from ? '<span class="badge">verschoben</span>' : ''}${noteHtml(x.phone)}
@@ -311,6 +312,34 @@
       U.show($('oMsg'), !error, error ? (/taken/.test(error.message) ? 'Diese Zeit ist inzwischen vergeben.' : 'Verschieben hat nicht geklappt.') : 'Termin verschoben.');
       return load();
     }
+    const st = e.target.closest('[data-start]');
+    if (st) {
+      st.disabled = true;
+      const { error } = await sb.from('bookings').update({ started_at: new Date().toISOString() }).eq('id', st.dataset.start);
+      if (error) { U.show($('oMsg'), false, 'Start hat nicht geklappt.'); return load(); }
+      // Später angefangen als geplant? Dann rechnen, wann die nächsten Kunden drankommen
+      const bk = bookings.find(y => y.id === st.dataset.start), sl = bk && slots.find(s => s.id === bk.slot_id);
+      let msg = 'Gestartet. Tipp auf „✓ Fertig“, wenn du fertig bist.';
+      if (sl && sl.day === U.dayKey(new Date())) {
+        const next = slots.filter(s => s.day === sl.day && s.at > sl.at && bookings.some(b => b.slot_id === s.id && !b.done && b.id !== bk.id)).sort((a, b) => a.at - b.at)[0];
+        if (next) {
+          const late = Math.max(0, Math.ceil((Date.now() + svcOf(bk.service).min * 60000 - next.at) / 300000) * 5);
+          const had = (delays[sl.day] && delays[sl.day].minutes) || 0;
+          if (late !== had) {
+            await setDelay(sl.day, Math.min(late, 240), new Date(next.at).toISOString());
+            msg = late ? `Gestartet. Der nächste Kunde kommt so ca. ${late} Min. später dran, er sieht das auf der Website.` : 'Gestartet. Du bist wieder im Plan.';
+          }
+        }
+      }
+      U.show($('oMsg'), true, msg);
+      return load();
+    }
+    const us0 = e.target.closest('[data-unstart]');
+    if (us0) {
+      const { error } = await sb.from('bookings').update({ started_at: null }).eq('id', us0.dataset.unstart);
+      U.show($('oMsg'), !error, error ? 'Zurücknehmen hat nicht geklappt.' : 'Start zurückgenommen.');
+      return load();
+    }
     const dn = e.target.closest('[data-done]');
     if (dn) {
       dn.disabled = true;
@@ -384,8 +413,9 @@
     timed.forEach(x => {
       x.planEnd = x.at + svcOf(x.service).min * 60000;
       x.diff = minsOf(x.end - x.planEnd);
-      // Dauer: ab Terminbeginn oder ab dem vorherigen Fertig, je nachdem was später war
-      const start = Math.max(x.at, prevEnd);
+      // Dauer: ab Start-Knopf, sonst ab Terminbeginn oder dem vorherigen Fertig (was später war)
+      // mit „Start“-Knopf: echter Beginn
+      const start = x.started_at ? new Date(x.started_at).getTime() : Math.max(x.at, prevEnd);
       x.dur = x.end > start ? minsOf(x.end - start) : null;
       prevEnd = x.end;
     });

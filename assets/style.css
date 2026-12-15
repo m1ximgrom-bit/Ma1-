@@ -262,6 +262,9 @@ nav ul + .navlogin{margin-left:0}
 .mini.del{color:#ffb3b3;border-color:#5a2a2e}
 .ag.free .mini{margin-left:8px}
 .cu .mini{margin-left:auto}
+.ag .donebtn.start{background:#c9a227;color:#1a1406}
+.ag .livemark{display:inline-flex;align-items:center;min-height:44px;padding:0 12px;border-radius:10px;background:#3a2f0c;color:#ffe08a;font-weight:700}
+.ag.live{background:linear-gradient(90deg,rgba(201,162,39,.12),transparent);border-left:3px solid #c9a227;padding-left:8px}
 .ag .donebtn.stamp{background:var(--blue);color:var(--btnInk)}
 
 /* Social Media */

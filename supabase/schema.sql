@@ -422,6 +422,8 @@ grant insert, update, delete on public.day_delay to authenticated;
 
 -- ============ Mein Tag (Fertig-Zeitpunkt) und TikTok-Plan ============
 alter table public.bookings add column if not exists done_at timestamptz;
+-- „Kunde ist da – Start“ im Tagesplan
+alter table public.bookings add column if not exists started_at timestamptz;
 alter table public.bookings add column if not exists film boolean not null default false;
 alter table public.bookings add column if not exists film_ok boolean not null default false;
 alter table public.bookings add column if not exists film_status text check (film_status in ('geplant', 'gefilmt', 'gepostet'));
