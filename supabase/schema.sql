@@ -426,3 +426,77 @@ alter table public.bookings add column if not exists film boolean not null defau
 alter table public.bookings add column if not exists film_ok boolean not null default false;
 alter table public.bookings add column if not exists film_status text check (film_status in ('geplant', 'gefilmt', 'gepostet'));
 alter table public.bookings add column if not exists film_idea text;
+
+-- ============ Push an Kunden bei Verspätung (Web Push) ============
+-- Kunden erlauben auf der Website Benachrichtigungen. Ändert der Inhaber die Verspätung,
+-- ruft ein Trigger die Edge Function "verspaetung-push" auf, die die Nachrichten verschickt.
+-- VAPID-Schlüssel liegen privat in notify_config (nur Datenbank/Edge Function lesen sie).
+alter table public.notify_config alter column ntfy_topic drop not null;
+alter table public.notify_config add column if not exists vapid_keys jsonb;
+
+create table if not exists public.push_subs (
+  endpoint text primary key,
+  p256dh text not null,
+  auth text not null,
+  user_id uuid references auth.users on delete cascade,
+  slot_ids uuid[] not null default '{}',
+  updated_at timestamptz not null default now()
+);
+alter table public.push_subs enable row level security; -- keine Policies: nur über die Funktionen unten
+
+-- Was jedes Gerät pro Tag zuletzt bekommen hat (gegen doppelte Nachrichten)
+create table if not exists public.push_log (
+  endpoint text not null references public.push_subs on delete cascade,
+  day date not null,
+  minutes int not null,
+  sent_at timestamptz not null default now(),
+  primary key (endpoint, day)
+);
+alter table public.push_log enable row level security;
+
+create or replace function public.push_subscribe(p_endpoint text, p_p256dh text, p_auth text, p_slots uuid[])
+returns void language plpgsql security definer set search_path = public as $$
+begin
+  if p_endpoint !~ '^https://' or length(p_endpoint) > 1000 or length(p_p256dh) > 200 or length(p_auth) > 100
+     or coalesce(array_length(p_slots, 1), 0) > 30 then
+    raise exception 'invalid';
+  end if;
+  insert into push_subs (endpoint, p256dh, auth, user_id, slot_ids, updated_at)
+  values (p_endpoint, p_p256dh, p_auth, auth.uid(), coalesce(p_slots, '{}'), now())
+  on conflict (endpoint) do update set p256dh = excluded.p256dh, auth = excluded.auth,
+    user_id = coalesce(auth.uid(), push_subs.user_id), slot_ids = excluded.slot_ids, updated_at = now();
+end;
+$$;
+create or replace function public.push_unsubscribe(p_endpoint text)
+returns void language sql security definer set search_path = public as $$
+  delete from push_subs where endpoint = p_endpoint;
+$$;
+revoke all on function public.push_subscribe(text, text, text, uuid[]) from public;
+revoke all on function public.push_unsubscribe(text) from public;
+grant execute on function public.push_subscribe(text, text, text, uuid[]) to anon, authenticated;
+grant execute on function public.push_unsubscribe(text) to anon, authenticated;
+
+create or replace function public.notify_delay() returns trigger
+language plpgsql security definer set search_path = public, extensions as $$
+begin
+  if tg_op = 'UPDATE' and new.minutes = old.minutes and new.from_at is not distinct from old.from_at then
+    return new;
+  end if;
+  perform net.http_post(
+    url := 'https://agyqdeclaoqpzzucjmje.supabase.co/functions/v1/verspaetung-push',
+    body := jsonb_build_object('day', new.day),
+    headers := '{"Content-Type": "application/json"}'::jsonb
+  );
+  return new;
+exception when others then
+  return new; -- Push-Fehler dürfen das Speichern nie verhindern
+end;
+$$;
+drop trigger if exists on_delay_change on public.day_delay;
+create trigger on_delay_change after insert or update on public.day_delay
+  for each row execute function public.notify_delay();
+-- Rechte für die Edge Function (service_role)
+grant usage on schema public to service_role;
+grant select on public.bookings, public.slots, public.day_delay, public.notify_config to service_role;
+grant select, insert, update, delete on public.push_subs, public.push_log to service_role;
+-- VAPID-Schlüssel (einmalig, privat!): update public.notify_config set vapid_keys = '<JSON aus generate-vapid-keys>' where id = 1;

@@ -6,7 +6,11 @@
 <meta name="robots" content="noindex">
 <title>78 cuts · Meine Stempelkarte</title>
 <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="assets/style.css?v=20261214c">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="apple-touch-icon" href="/assets/icon-180.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="78 cuts">
+<link rel="stylesheet" href="assets/style.css?v=20261215a">
 </head>
 <body>
 <nav><div class="wrap">
@@ -52,15 +56,17 @@
     <div class="panel">
       <p class="step">Deine nächsten Termine</p>
       <div id="myB"><p class="empty">Wird geladen …</p></div>
+      <div id="myPush"></div>
       <div class="msg" id="cMsg" role="status"></div>
       <p><a class="btn" href="index.html#buchen" style="margin-top:12px">Neuen Termin buchen</a></p>
     </div>
   </div>
 </div></section>
 
-<script src="config.js?v=20261214c"></script>
+<script src="config.js?v=20261215a"></script>
 <script src="assets/vendor/supabase.js"></script>
-<script src="assets/common.js?v=20261214c"></script>
-<script src="assets/konto.js?v=20261214c"></script>
+<script src="assets/common.js?v=20261215a"></script>
+<script src="assets/push.js?v=20261215a"></script>
+<script src="assets/konto.js?v=20261215a"></script>
 </body>
 </html>

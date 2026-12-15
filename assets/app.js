@@ -31,7 +31,8 @@
   const MINE_KEY = '78cuts_termine';
   const mineStored = () => { try { return JSON.parse(localStorage.getItem(MINE_KEY)) || []; } catch (e) { return []; } };
   const mineSave = list => { try { localStorage.setItem(MINE_KEY, JSON.stringify(list)); } catch (e) {} };
-  let mineAccount = [], mineDelays = {};
+  let mineAccount = [], mineDelays = {}, mineIds = '', pushSb = null;
+  const mineAllIds = () => [...new Set([...mineAccount, ...mineStored()].filter(x => new Date(x.at).getTime() > Date.now() - 3600000).map(x => x.id))];
   // Verspätung des Barbers für diesen Termin (Minuten), sonst 0
   const lateFor = at => { const d = new Date(at), r = mineDelays[U.dayKey(d)]; return r && r.from_at && d.getTime() >= new Date(r.from_at).getTime() ? r.minutes : 0; };
   function renderMine(checked) {
@@ -43,6 +44,8 @@
       .filter(x => new Date(x.at).getTime() > now - 3600000 && !seen.has(x.id) && seen.add(x.id))
       .sort((a, b) => a.at.localeCompare(b.at));
     $('mine').hidden = !all.length;
+    const ids = all.map(x => x.id).join();
+    if (pushSb && window.Push && ids !== mineIds) { mineIds = ids; Push.sync(pushSb, all.map(x => x.id)); }
     $('mine').querySelector('.lbl').textContent = all.length > 1 ? 'Deine nächsten Termine' : 'Dein nächster Termin';
     $('mineList').innerHTML = all.map(x => { const d = new Date(x.at);
       return `<div class="it">${x.moved ? '<span class="mv">Verschoben auf</span> ' : ''}${esc(U.dayLabel(U.dayKey(d), { weekday: 'long', day: 'numeric', month: 'long' }))}, ${esc(U.timeStr(d))} Uhr<small>${esc(x.service)}${x.moved ? ' · vorher ' + esc(U.dayLabel(U.dayKey(new Date(x.moved)), { weekday: 'short', day: 'numeric', month: 'numeric' })) + ' ' + esc(U.timeStr(new Date(x.moved))) + ' Uhr' : ''}</small>${lateFor(x.at) ? `<span class="late">Verspätung: ca. ${esc(lateFor(x.at))} Min. später, also gegen ${esc(U.timeStr(new Date(new Date(x.at).getTime() + lateFor(x.at) * 60000)))} Uhr</span>` : ''}</div>`; }).join('');
@@ -161,6 +164,8 @@
     return;
   }
   const sb = U.client();
+  pushSb = sb;
+  if (window.Push) Push.mount($('minePush'), sb, mineAllIds);
 
   // Eingeloggte Kunden: Daten vorausfüllen, Buchung landet auf ihrer Stempelkarte
   sb.auth.getSession().then(async ({ data: { session } }) => {
