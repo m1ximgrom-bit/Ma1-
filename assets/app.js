@@ -211,9 +211,15 @@
   });
 
   // Aktuelle Verspätung des Barbers laden
-  sb.from('day_delay').select('day,minutes,from_at').gt('minutes', 0).gte('day', U.dayKey(new Date())).then(({ data }) => {
+  const loadDelays = () => sb.from('day_delay').select('day,minutes,from_at').gt('minutes', 0).gte('day', U.dayKey(new Date())).then(({ data }) => {
     mineDelays = {}; (data || []).forEach(r => { mineDelays[r.day] = r; }); renderMine();
+    // Hinweis für alle Besucher auf der Startseite: heutige Verspätung
+    const t = mineDelays[U.dayKey(new Date())], el = $('delayNow');
+    el.hidden = !t;
+    if (t) el.textContent = `Heute ca. ${t.minutes} Min. Verspätung` + (t.from_at && new Date(t.from_at).getTime() > Date.now() ? ` ab ${U.timeStr(new Date(t.from_at))} Uhr` : '') + '. Termine starten etwas später.';
   });
+  loadDelays();
+  setInterval(loadDelays, 60000);
 
   // Gemerkte Termine prüfen: vom Inhaber abgesagte (wieder freie) Zeiten verschwinden
   (async () => {

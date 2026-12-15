@@ -338,3 +338,5 @@ nav ul + .navlogin{margin-left:0}
 .pushHint{margin:10px 0 0;font-size:14px;opacity:.9}
 .pushHint.on::before{content:"🔔 "}
 .linkBtn{background:none;border:0;color:inherit;text-decoration:underline;font:inherit;padding:0;margin-left:4px;cursor:pointer}
+.delayNow{display:flex;align-items:center;gap:8px;width:fit-content;margin:-8px 0 18px!important;padding:8px 14px;border-radius:12px;background:#3a2a12;border:1px solid #5a4220;color:#ffd28a;font-size:15px!important;font-weight:600}
+.delayNow::before{content:"⏱"}
