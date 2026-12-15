@@ -3,6 +3,7 @@
   const { $, esc, pad } = U;
   if (!U.configured()) { $('setup').hidden = false; return; }
   const sb = U.client();
+  let showDone = false;
   let delays = {}, slots = [], stampCount = {}, bookings = [], ovDay = null, notes = {}, customers = [], stamped = new Set();
   // Kundenkonto zu einer Buchung: angemeldet gebucht, sonst gleiche Telefonnummer wie im Kundenprofil
   const acctOf = x => x.user_id || ((customers || []).find(c => c.phone && pkey(c.phone) === pkey(x.phone)) || {}).user_id || '';
@@ -38,7 +39,7 @@
     const from = U.toInstant(U.dayKey(new Date()), '00:00').toISOString();
     const [s, b, st, rw, cn, cu, dl] = await Promise.all([
       sb.from('slots').select('id,starts_at,booked').gte('starts_at', from).order('starts_at'),
-      sb.from('bookings').select('id,slot_id,service,name,phone,note,user_id,done,group_size,group_pos,moved_from,price,done_at,film,film_ok,film_status,film_idea,slots(starts_at)'),
+      sb.from('bookings').select('id,slot_id,service,name,phone,note,user_id,done,group_size,group_pos,moved_from,price,done_at,started_at,film,film_ok,film_status,film_idea,slots(starts_at)'),
       sb.from('stamps').select('user_id,booking_id'),
       sb.from('rewards').select('user_id'),
       sb.from('customer_notes').select('phone_key,note'),
@@ -60,7 +61,7 @@
     renderCustomers();
     renderReview();
     renderTikTok();
-    const list = b.data.filter(x => x.slots && new Date(x.slots.starts_at) >= new Date(from))
+    const list = b.data.filter(x => x.slots && !x.done && new Date(x.slots.starts_at) >= new Date(from))
       .sort((x, y) => x.slots.starts_at.localeCompare(y.slots.starts_at));
     $('oBookings').innerHTML = list.length ? list.map(x => {
       const d = new Date(x.slots.starts_at);
@@ -92,7 +93,8 @@
 
   // Schnellknöpfe im Tagesplan: 1. Fertig, 2. Stempel geben (nur mit Kundenkonto)
   function quickHtml(x) {
-    if (!x.done) return `<button type="button" class="donebtn" data-done="${esc(x.id)}">✓ Fertig</button>`;
+    if (!x.done && !x.started_at) return `<button type="button" class="donebtn start" data-start="${esc(x.id)}">▶ Kunde ist da – Start</button><button type="button" class="mini" data-done="${esc(x.id)}">gleich Fertig</button>`;
+    if (!x.done) return `<span class="livemark">✂ Läuft seit ${esc(U.timeStr(new Date(x.started_at)))}</span><button type="button" class="donebtn" data-done="${esc(x.id)}">✓ Fertig</button><button type="button" class="mini" data-unstart="${esc(x.id)}">Start zurücknehmen</button>`;
     const acct = acctOf(x);
     if (stamped.has(x.id)) return `<span class="donemark">✓ Fertig · Stempel vergeben</span><button type="button" class="mini" data-unstamp="${esc(x.id)}">Stempel zurücknehmen</button>`;
     return '<span class="donemark">✓ Fertig</span>' + (acct ? `<button type="button" class="donebtn stamp" data-stamp="${esc(x.id)}" data-user="${esc(acct)}">✂ Stempel geben</button>` : '')
@@ -134,20 +136,25 @@
       const all = slots.filter(s => s.day === d), n = all.filter(s => byslot[s.id]).length;
       return `<button type="button" class="chip${d === today ? ' today' : ''}" data-ov="${d}" aria-pressed="${d === ovDay}">${d === today ? 'Heute' : esc(U.dayLabel(d, { weekday: 'short', day: 'numeric', month: 'numeric' }))}<small>${n} von ${all.length} gebucht</small></button>`;
     }).join('');
-    const list = slots.filter(s => s.day === ovDay).sort((a, b) => a.at - b.at);
+    // Fertige Termine ausblenden (bleiben sichtbar, bis der Stempel vergeben ist)
+    const isDone = s => { const x = byslot[s.id]; return x && x.done && !(acctOf(x) && !stamped.has(x.id)); };
+    const all = slots.filter(s => s.day === ovDay).sort((a, b) => a.at - b.at);
+    const nDone = all.filter(isDone).length;
+    const list = showDone ? all : all.filter(s => !isDone(s));
+    const doneTgl = nDone ? `<button type="button" class="mini showdone" data-showdone>${showDone ? 'Fertige ausblenden' : `✓ ${nDone} fertig – anzeigen`}</button>` : '';
     $('ovAgenda').innerHTML = !ovDay ? '<p class="empty">Noch keine Zeiten angelegt.</p>'
       : `<h3>${esc(U.dayLabel(ovDay, { weekday: 'long', day: 'numeric', month: 'long' }))}</h3>` + delayBar(ovDay) + list.map(s => {
         const x = byslot[s.id], past = s.at + 45 * 60000 < Date.now();
         const dly = delays[ovDay], late = x && !x.done && dly && dly.minutes > 0 && dly.from_at && s.at >= new Date(dly.from_at).getTime() ? dly.minutes : 0;
         if (!x) return `<div class="ag free${past ? ' past' : ''}"><time>${esc(s.time)}</time><div>frei${past ? '' : ` <button type="button" class="mini" data-delslot="${esc(s.id)}">Zeit entfernen</button>`}</div></div>`;
         const sv = svcOf(x.service), end = U.timeStr(new Date(s.at + sv.min * 60000)), bart = /bart/i.test(x.service);
-        return `<div class="ag${past || x.done ? ' past' : ''}"><time>${esc(s.time)}<small>bis ${esc(end)}</small>${late ? `<small class="late">→ ca. ${esc(U.timeStr(new Date(s.at + late * 60000)))}</small>` : ''}</time><div>
+        return `<div class="ag${past || x.done ? ' past' : ''}${x.started_at && !x.done ? ' live' : ''}"><time>${esc(s.time)}<small>bis ${esc(end)}</small>${late ? `<small class="late">→ ca. ${esc(U.timeStr(new Date(s.at + late * 60000)))}</small>` : ''}</time><div>
           <b>${esc(x.name)}</b>${x.group_size > 1 ? ` <span class="badge">Person ${esc(x.group_pos)}/${esc(x.group_size)}</span>` : ''}${x.done ? ' <span class="badge">erledigt</span>' : ''}
           <span class="sv${bart ? ' bart' : ''}">${bart ? 'Haarschnitt + Bart' : esc(x.service)} · ${esc(priceOf(x))} €${x.price != null ? ' (angepasst)' : ''}</span>
           <a href="tel:${esc(x.phone.replace(/[^\d+]/g, ''))}">${esc(x.phone)}</a>${x.note ? `<em>„${esc(x.note)}“</em>` : ''}${x.moved_from ? '<span class="badge">verschoben</span>' : ''}${noteHtml(x.phone)}
           <div class="quick">${quickHtml(x)}<button type="button" class="mini film" data-film="${esc(x.id)}" aria-pressed="${!!x.film}">🎬 ${x.film ? 'wird gefilmt' : 'Filmen'}</button><button type="button" class="tgl" data-tgl>Bearbeiten</button><button type="button" class="mini del" data-cancel="${esc(x.id)}" data-slot="${esc(x.slot_id)}">Termin löschen</button></div>
           <div class="acts" hidden>${actsHtml(x)}</div><div class="edit" hidden></div></div></div>`;
-      }).join('');
+      }).join('') + doneTgl;
   }
   // Kunden mit Konto: Stempelkarte, Mitglied seit
   function renderCustomers() {
@@ -232,6 +239,7 @@
     load();
   });
   $('ovAgenda').addEventListener('click', e => {
+    if (e.target.closest('[data-showdone]')) { showDone = !showDone; return renderOverview(); }
     const t = e.target.closest('[data-tgl]'); if (!t) return onAct(e);
     const row = t.closest('.ag'), a = row.querySelector('.acts'), open = a.hidden;
     a.hidden = !open; t.textContent = open ? 'Schließen' : 'Bearbeiten';
@@ -311,6 +319,34 @@
       U.show($('oMsg'), !error, error ? (/taken/.test(error.message) ? 'Diese Zeit ist inzwischen vergeben.' : 'Verschieben hat nicht geklappt.') : 'Termin verschoben.');
       return load();
     }
+    const st = e.target.closest('[data-start]');
+    if (st) {
+      st.disabled = true;
+      const { error } = await sb.from('bookings').update({ started_at: new Date().toISOString() }).eq('id', st.dataset.start);
+      if (error) { U.show($('oMsg'), false, 'Start hat nicht geklappt.'); return load(); }
+      // Später angefangen als geplant? Dann rechnen, wann die nächsten Kunden drankommen
+      const bk = bookings.find(y => y.id === st.dataset.start), sl = bk && slots.find(s => s.id === bk.slot_id);
+      let msg = 'Gestartet. Tipp auf „✓ Fertig“, wenn du fertig bist.';
+      if (sl && sl.day === U.dayKey(new Date())) {
+        const next = slots.filter(s => s.day === sl.day && s.at > sl.at && bookings.some(b => b.slot_id === s.id && !b.done && b.id !== bk.id)).sort((a, b) => a.at - b.at)[0];
+        if (next) {
+          const late = Math.max(0, Math.ceil((Date.now() + svcOf(bk.service).min * 60000 - next.at) / 300000) * 5);
+          const had = (delays[sl.day] && delays[sl.day].minutes) || 0;
+          if (late !== had) {
+            await setDelay(sl.day, Math.min(late, 240), new Date(next.at).toISOString());
+            msg = late ? `Gestartet. Der nächste Kunde kommt so ca. ${late} Min. später dran, er sieht das auf der Website.` : 'Gestartet. Du bist wieder im Plan.';
+          }
+        }
+      }
+      U.show($('oMsg'), true, msg);
+      return load();
+    }
+    const us0 = e.target.closest('[data-unstart]');
+    if (us0) {
+      const { error } = await sb.from('bookings').update({ started_at: null }).eq('id', us0.dataset.unstart);
+      U.show($('oMsg'), !error, error ? 'Zurücknehmen hat nicht geklappt.' : 'Start zurückgenommen.');
+      return load();
+    }
     const dn = e.target.closest('[data-done]');
     if (dn) {
       dn.disabled = true;
@@ -384,8 +420,9 @@
     timed.forEach(x => {
       x.planEnd = x.at + svcOf(x.service).min * 60000;
       x.diff = minsOf(x.end - x.planEnd);
-      // Dauer: ab Terminbeginn oder ab dem vorherigen Fertig, je nachdem was später war
-      const start = Math.max(x.at, prevEnd);
+      // Dauer: ab Start-Knopf, sonst ab Terminbeginn oder dem vorherigen Fertig (was später war)
+      // mit „Start“-Knopf: echter Beginn
+      const start = x.started_at ? new Date(x.started_at).getTime() : Math.max(x.at, prevEnd);
       x.dur = x.end > start ? minsOf(x.end - start) : null;
       prevEnd = x.end;
     });
