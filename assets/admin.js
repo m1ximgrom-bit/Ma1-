@@ -86,7 +86,7 @@
   $('ovAgenda').addEventListener('click', async e => {
     const d = e.target.closest('[data-delay]'); if (!d) return;
     const { error } = await setDelay(d.dataset.day, +d.dataset.delay);
-    U.show($('oMsg'), !error, error ? 'Verspätung speichern hat nicht geklappt.' : (+d.dataset.delay ? `Folgende Termine verschieben sich um ca. ${d.dataset.delay} Min. Deine Kunden sehen das auf der Website.` : 'Verspätung zurückgesetzt.'));
+    U.show($('oMsg'), !error, error ? 'Verspätung speichern hat nicht geklappt.' : (+d.dataset.delay ? `Folgende Termine verschieben sich um ca. ${d.dataset.delay} Min. Deine Kunden sehen das auf der Website und bekommen eine Push-Nachricht, wenn sie die eingeschaltet haben.` : 'Verspätung zurückgesetzt.'));
     load();
   }, true);
 
