@@ -6,7 +6,7 @@
 <meta name="robots" content="noindex">
 <title>78 cuts · Inhaber-Bereich</title>
 <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="assets/style.css?v=20261215c">
+<link rel="stylesheet" href="assets/style.css?v=20261215d">
 </head>
 <body>
 <nav><div class="wrap">
@@ -28,6 +28,7 @@
   <div class="head"><h2>Inhaber-Bereich</h2></div>
   <div class="tabs" id="tabs" role="tablist">
     <button type="button" data-tab="heute" aria-pressed="true">📅 Heute</button>
+    <button type="button" data-tab="ohne" aria-pressed="false">➕ Ohne Termin</button>
     <button type="button" data-tab="tag" aria-pressed="false">📊 Mein Tag</button>
     <button type="button" data-tab="tiktok" aria-pressed="false">🎬 TikTok</button>
     <button type="button" data-tab="kunden" aria-pressed="false">👥 Kunden</button>
@@ -39,6 +40,22 @@
     <div class="tiles" id="ovTiles"></div>
     <div class="chips" id="ovDays"></div>
     <div class="agenda" id="ovAgenda"><p class="empty">Wird geladen …</p></div>
+  </div>
+  <div class="panel ov" data-pane="ohne" hidden>
+    <p class="step">Kunde ohne Termin eintragen</p>
+    <p class="note">Für Kunden, die einfach vorbeigekommen sind. Sie erscheinen danach unter „Heute“ und „Mein Tag“ und zählen beim Umsatz mit.</p>
+    <form id="wForm" style="max-width:560px">
+      <label class="f" for="wName">Name</label><input type="text" id="wName" required maxlength="80" placeholder="z. B. Ali" autocomplete="off">
+      <label class="f" for="wPhone">Telefon (optional)</label><input type="tel" id="wPhone" maxlength="40" autocomplete="off">
+      <div class="grid2"><div><label class="f" for="wDay">Tag</label><input type="date" id="wDay" required></div><div><label class="f" for="wTime">Uhrzeit</label><input type="time" id="wTime" required></div></div>
+      <div class="grid2"><div><label class="f" for="wSvc">Leistung</label><select id="wSvc"></select></div><div><label class="f" for="wPrice">Preis (€)</label><input type="text" inputmode="decimal" id="wPrice"></div></div>
+      <label class="f" for="wNote">Anmerkung (optional)</label><input type="text" id="wNote" maxlength="300">
+      <label class="ck"><input type="checkbox" id="wDone" checked><span>Schon fertig (Kunde war schon dran)</span></label>
+      <p><button class="btn" type="submit" style="width:100%;margin-top:8px">Kunde eintragen</button></p>
+      <div class="msg" id="wMsg" role="status"></div>
+    </form>
+    <p class="step" style="margin-top:24px">Heute ohne Termin</p>
+    <div id="wList"></div>
   </div>
   <div class="panel ov" data-pane="tag" hidden>
     <p class="step">Mein Tag</p>
@@ -88,9 +105,9 @@
 
 <section id="setup" hidden><div class="wrap"><p class="empty">Die Datenbank ist noch nicht verbunden. Trage in config.js die Supabase-Daten ein.</p></div></section>
 
-<script src="config.js?v=20261215c"></script>
+<script src="config.js?v=20261215d"></script>
 <script src="assets/vendor/supabase.js"></script>
-<script src="assets/common.js?v=20261215c"></script>
-<script src="assets/admin.js?v=20261215c"></script>
+<script src="assets/common.js?v=20261215d"></script>
+<script src="assets/admin.js?v=20261215d"></script>
 </body>
 </html>
