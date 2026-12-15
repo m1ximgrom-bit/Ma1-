@@ -38,8 +38,8 @@
   async function load() {
     const from = U.toInstant(U.dayKey(new Date()), '00:00').toISOString();
     const [s, b, st, rw, cn, cu, dl] = await Promise.all([
-      sb.from('slots').select('id,starts_at,booked').gte('starts_at', from).order('starts_at'),
-      sb.from('bookings').select('id,slot_id,service,name,phone,note,user_id,done,group_size,group_pos,moved_from,price,done_at,started_at,film,film_ok,film_status,film_idea,slots(starts_at)'),
+      sb.from('slots').select('id,starts_at,booked,walk_in').gte('starts_at', from).order('starts_at'),
+      sb.from('bookings').select('id,slot_id,service,name,phone,note,user_id,done,group_size,group_pos,moved_from,price,done_at,started_at,film,film_ok,film_status,film_idea,walk_in,freed_slots,slots(starts_at)'),
       sb.from('stamps').select('user_id,booking_id'),
       sb.from('rewards').select('user_id'),
       sb.from('customer_notes').select('phone_key,note'),
@@ -61,13 +61,14 @@
     renderCustomers();
     renderReview();
     renderTikTok();
+    renderWalkIn();
     const list = b.data.filter(x => x.slots && !x.done && new Date(x.slots.starts_at) >= new Date(from))
       .sort((x, y) => x.slots.starts_at.localeCompare(y.slots.starts_at));
     $('oBookings').innerHTML = list.length ? list.map(x => {
       const d = new Date(x.slots.starts_at);
       const need = window.CONFIG.STAMPS_NEEDED, cur = x.user_id ? Math.max(0, stampCount[x.user_id] || 0) : null;
       const card = x.user_id ? `<span class="badge">Stempel ${Math.min(cur, need)}/${need}</span>` : '';
-      return `<div class="bk"><div><b>${esc(U.dayLabel(U.dayKey(d), { weekday: 'short', day: 'numeric', month: 'short' }))}, ${esc(U.timeStr(d))} Uhr · ${esc(x.service)}${x.group_size > 1 ? ` · Person ${esc(x.group_pos)}/${esc(x.group_size)}` : ''}</b>${esc(x.name)}${card} · <a href="tel:${esc(x.phone.replace(/[^\d+]/g, ''))}">${esc(x.phone)}</a>${x.note ? ' · ' + esc(x.note) : ''}${x.moved_from ? `<span class="badge">verschoben, vorher ${esc(when(x.moved_from))}</span>` : ''}${noteHtml(x.phone)}</div><div class="acts">${actsHtml(x)}</div><div class="edit" hidden></div></div>`;
+      return `<div class="bk"><div><b>${esc(U.dayLabel(U.dayKey(d), { weekday: 'short', day: 'numeric', month: 'short' }))}, ${esc(U.timeStr(d))} Uhr · ${esc(x.service)}${x.group_size > 1 ? ` · Person ${esc(x.group_pos)}/${esc(x.group_size)}` : ''}</b>${esc(x.name)}${card} ${x.walk_in ? '<span class="badge">Laufkunde</span>' : ''}${x.phone ? ` · <a href="tel:${esc(x.phone.replace(/[^\d+]/g, ''))}">${esc(x.phone)}</a>` : ''}${x.note ? ' · ' + esc(x.note) : ''}${x.moved_from ? `<span class="badge">verschoben, vorher ${esc(when(x.moved_from))}</span>` : ''}${noteHtml(x.phone)}</div><div class="acts">${actsHtml(x)}</div><div class="edit" hidden></div></div>`;
     }).join('') : '<p class="empty">Noch keine kommenden Buchungen.</p>';
   }
 
@@ -108,7 +109,7 @@
         x.done ? '<span class="badge">erledigt</span>' : `<button type="button" data-done="${esc(x.id)}">Fertig</button>`,
         x.done && acctOf(x) && !stamped.has(x.id) ? `<button type="button" data-stamp="${esc(x.id)}" data-user="${esc(acctOf(x))}">Stempel geben</button>` : '',
         x.user_id && cur >= need ? `<button type="button" data-reward="${esc(x.user_id)}">Gratis-Schnitt einlösen</button>` : '',
-        `<button type="button" data-note="${esc(x.id)}">Notiz</button>`,
+        x.phone ? `<button type="button" data-note="${esc(x.id)}">Notiz</button>` : '',
         `<button type="button" data-price="${esc(x.id)}">Preis: ${esc(priceOf(x))} €</button>`,
         x.done ? '' : `<button type="button" data-move="${esc(x.id)}">Verschieben</button>`,
         x.done ? '' : `<button type="button" data-cancel="${esc(x.id)}" data-slot="${esc(x.slot_id)}">Stornieren</button>`
@@ -149,9 +150,9 @@
         if (!x) return `<div class="ag free${past ? ' past' : ''}"><time>${esc(s.time)}</time><div>frei${past ? '' : ` <button type="button" class="mini" data-delslot="${esc(s.id)}">Zeit entfernen</button>`}</div></div>`;
         const sv = svcOf(x.service), end = U.timeStr(new Date(s.at + sv.min * 60000)), bart = /bart/i.test(x.service);
         return `<div class="ag${past || x.done ? ' past' : ''}${x.started_at && !x.done ? ' live' : ''}"><time>${esc(s.time)}<small>bis ${esc(end)}</small>${late ? `<small class="late">→ ca. ${esc(U.timeStr(new Date(s.at + late * 60000)))}</small>` : ''}</time><div>
-          <b>${esc(x.name)}</b>${x.group_size > 1 ? ` <span class="badge">Person ${esc(x.group_pos)}/${esc(x.group_size)}</span>` : ''}${x.done ? ' <span class="badge">erledigt</span>' : ''}
+          <b>${esc(x.name)}</b>${x.group_size > 1 ? ` <span class="badge">Person ${esc(x.group_pos)}/${esc(x.group_size)}</span>` : ''}${x.walk_in ? ' <span class="badge">Laufkunde</span>' : ''}${x.done ? ' <span class="badge">erledigt</span>' : ''}
           <span class="sv${bart ? ' bart' : ''}">${bart ? 'Haarschnitt + Bart' : esc(x.service)} · ${esc(priceOf(x))} €${x.price != null ? ' (angepasst)' : ''}</span>
-          <a href="tel:${esc(x.phone.replace(/[^\d+]/g, ''))}">${esc(x.phone)}</a>${x.note ? `<em>„${esc(x.note)}“</em>` : ''}${x.moved_from ? '<span class="badge">verschoben</span>' : ''}${noteHtml(x.phone)}
+          ${x.phone ? `<a href="tel:${esc(x.phone.replace(/[^\d+]/g, ''))}">${esc(x.phone)}</a>` : ''}${x.note ? `<em>„${esc(x.note)}“</em>` : ''}${x.moved_from ? '<span class="badge">verschoben</span>' : ''}${noteHtml(x.phone)}
           <div class="quick">${quickHtml(x)}<button type="button" class="mini film" data-film="${esc(x.id)}" aria-pressed="${!!x.film}">🎬 ${x.film ? 'wird gefilmt' : 'Filmen'}</button><button type="button" class="tgl" data-tgl>Bearbeiten</button><button type="button" class="mini del" data-cancel="${esc(x.id)}" data-slot="${esc(x.slot_id)}">Termin löschen</button></div>
           <div class="acts" hidden>${actsHtml(x)}</div><div class="edit" hidden></div></div></div>`;
       }).join('') + doneTgl;
@@ -221,7 +222,8 @@
       for (const m of String(h[1]).matchAll(/(\d\d):(\d\d)\s*[–-]\s*(\d\d):(\d\d)/g)) {
         for (let t = +m[1] * 60 + +m[2]; t + 45 <= +m[3] * 60 + +m[4]; t += 45) {
           const at = U.toInstant(day, pad(Math.floor(t / 60)) + ':' + pad(t % 60));
-          if (at > now) rows.push({ starts_at: at.toISOString() });
+          const clash = slots.some(s => s.booked && s.at !== at.getTime() && Math.abs(s.at - at.getTime()) < 45 * 60000);
+          if (at > now && !clash) rows.push({ starts_at: at.toISOString() });
         }
       }
     }
@@ -392,11 +394,132 @@
     }
     const b = e.target.closest('[data-cancel]'); if (!b) return;
     if (b.dataset.sure !== '1') { b.dataset.sure = '1'; b.textContent = /löschen/.test(b.textContent) ? 'Wirklich löschen?' : 'Wirklich stornieren?'; return; }
+    const bk = bookings.find(y => y.id === b.dataset.cancel), sl = slots.find(s => s.id === b.dataset.slot);
     const r1 = await sb.from('bookings').delete().eq('id', b.dataset.cancel);
-    const r2 = r1.error ? r1 : await sb.from('slots').update({ booked: false }).eq('id', b.dataset.slot);
+    // Extra-Zeit eines Laufkunden verschwindet ganz, damit dort keine krumme Online-Zeit frei wird
+    const r2 = r1.error ? r1 : sl && sl.walk_in
+      ? await sb.from('slots').delete().eq('id', b.dataset.slot)
+      : await sb.from('slots').update({ booked: false }).eq('id', b.dataset.slot);
     if (r2.error) U.show($('oMsg'), false, 'Stornieren hat nicht geklappt.');
+    // Für den Laufkunden gesperrte Online-Zeiten wieder freigeben
+    const back = ((bk && bk.freed_slots) || []).filter(t => new Date(t) > new Date()).map(t => ({ starts_at: t }));
+    if (!r2.error && back.length) await sb.from('slots').upsert(back, { onConflict: 'starts_at', ignoreDuplicates: true });
     load();
   }
+
+  // ================= Laufkunden (ohne Online-Termin) =================
+  let wkSvc = window.CONFIG.SERVICES[0].name, wkState = 'live';
+  const nowTime = () => { const d = new Date(Date.now() - (Date.now() % 300000)); return U.timeStr(d); };
+  function wkNow() { $('wkDate').value = U.dayKey(new Date()); $('wkTime').value = nowTime(); wkCheck(); }
+  function wkSvcHtml() {
+    $('wkSvc').innerHTML = window.CONFIG.SERVICES.map(s => `<button type="button" class="chip" data-svc="${esc(s.name)}" aria-pressed="${s.name === wkSvc}">${esc(s.name)}<small>${esc(s.price)} € · ${esc(s.min)} Min.</small></button>`).join('');
+    $('wkPrice').placeholder = svcOf(wkSvc).price + ' (normal)';
+  }
+  const wkAt = () => $('wkDate').value && $('wkTime').value ? U.toInstant($('wkDate').value, $('wkTime').value) : null;
+  // Freie Online-Zeiten, die sich mit dem Laufkunden überschneiden
+  function wkOverlap() {
+    const at = wkAt(); if (!at) return [];
+    const a = at.getTime(), end = a + svcOf(wkSvc).min * 60000;
+    return slots.filter(s => !s.booked && s.at !== a && s.at > Date.now() && s.at < end && s.at + 45 * 60000 > a);
+  }
+  function wkCheck() {
+    const at = wkAt(), same = at && slots.find(s => s.at === at.getTime()), ov = wkOverlap();
+    let h = '';
+    if (same && same.booked) h += '<p class="msg err" style="display:block">Um genau diese Uhrzeit ist schon jemand eingetragen. Nimm eine Minute später.</p>';
+    else if (same) h += '<p class="note">Das ist eine freie Online-Zeit. Sie wird mit dem Laufkunden belegt.</p>';
+    if (ov.length) h += `<label class="note" style="display:flex;gap:10px;align-items:flex-start;margin-top:12px"><input type="checkbox" id="wkBlock" checked style="width:22px;height:22px;flex:none"> <span>Freie Online-Zeit${ov.length > 1 ? 'en' : ''} ${ov.map(s => esc(s.time)).join(', ')} Uhr sperren, damit da niemand online bucht, während du schneidest. Löschst du den Laufkunden wieder, wird sie wieder frei.</span></label>`;
+    $('wkClash').innerHTML = h;
+  }
+  function renderWalkIn() {
+    if (!$('wkSvc').innerHTML) { wkSvcHtml(); wkNow(); } else wkCheck();
+    // Vorschläge: bekannte Kunden (mit Konto und frühere Termine)
+    const seen = new Map();
+    (customers || []).forEach(c => { if (c.name) seen.set(c.name.trim().toLowerCase(), { name: c.name.trim(), phone: c.phone || '' }); });
+    bookings.forEach(b => { const k = b.name.trim().toLowerCase(); if (!seen.has(k) || (!seen.get(k).phone && b.phone)) seen.set(k, { name: b.name.trim(), phone: b.phone || '' }); });
+    $('wkPeople').innerHTML = [...seen.values()].map(p => `<option value="${esc(p.name)}">${esc(p.phone)}</option>`).join('');
+    $('wkPeople')._map = seen;
+    const today = U.dayKey(new Date());
+    const list = bookings.filter(x => x.walk_in && x.slots && U.dayKey(new Date(x.slots.starts_at)) === today)
+      .sort((a, b) => a.slots.starts_at.localeCompare(b.slots.starts_at));
+    $('wkList').innerHTML = list.length ? list.map(x => `<div class="bk"><div><b>${esc(U.timeStr(new Date(x.slots.starts_at)))} Uhr · ${esc(x.service)} · ${esc(priceOf(x))} €</b>${esc(x.name)}${x.phone ? ' · ' + esc(x.phone) : ''}${x.done ? ' <span class="badge">erledigt</span>' : x.started_at ? ' <span class="badge">läuft</span>' : ''}</div><div class="acts"><button type="button" data-cancel="${esc(x.id)}" data-slot="${esc(x.slot_id)}">Löschen</button></div></div>`).join('')
+      + `<p class="note">Zusammen ${list.reduce((a, x) => a + priceOf(x), 0)} € von Laufkunden heute.</p>`
+      : '<p class="empty">Heute noch keine Laufkunden.</p>';
+  }
+  $('wkSvc').addEventListener('click', e => { const b = e.target.closest('[data-svc]'); if (!b) return; wkSvc = b.dataset.svc; wkSvcHtml(); wkCheck(); });
+  $('wkState').addEventListener('click', e => {
+    const b = e.target.closest('[data-st]'); if (!b) return; wkState = b.dataset.st;
+    $('wkState').querySelectorAll('[data-st]').forEach(x => x.setAttribute('aria-pressed', x === b));
+  });
+  $('wkNow').addEventListener('click', wkNow);
+  $('wkDate').addEventListener('change', wkCheck);
+  $('wkTime').addEventListener('change', wkCheck);
+  $('wkName').addEventListener('change', () => {
+    const p = ($('wkPeople')._map || new Map()).get($('wkName').value.trim().toLowerCase());
+    if (p && p.phone && !$('wkPhone').value) $('wkPhone').value = p.phone;
+  });
+  $('wkList').addEventListener('click', e => onAct(e));
+  $('wkForm').addEventListener('submit', async e => {
+    e.preventDefault();
+    const name = $('wkName').value.trim(), phone = $('wkPhone').value.trim(), at = wkAt();
+    if (name.length < 2) return U.show($('oMsg'), false, 'Bitte gib einen Namen ein.');
+    if (!at) return U.show($('oMsg'), false, 'Bitte wähle Tag und Uhrzeit.');
+    const pv = $('wkPrice').value.replace(',', '.'), price = pv === '' ? null : Math.round(+pv * 100) / 100;
+    if (price !== null && !(price >= 0 && price < 1000)) return U.show($('oMsg'), false, 'Bitte gib einen gültigen Preis ein.');
+    const a = at.getTime(), now = Date.now(), sv = svcOf(wkSvc);
+    const same = slots.find(s => s.at === a);
+    if (same && same.booked) return U.show($('oMsg'), false, 'Um genau diese Uhrzeit ist schon jemand eingetragen. Nimm eine Minute später.');
+    $('wkSave').disabled = true;
+    try {
+      // 1. Zeit belegen: freie Online-Zeit nehmen oder eine eigene Zeit nur für den Laufkunden anlegen
+      let slotId, made = false;
+      if (same) {
+        const { data, error } = await sb.from('slots').update({ booked: true }).eq('id', same.id).eq('booked', false).select('id');
+        if (error || !data.length) return U.show($('oMsg'), false, 'Diese Zeit wurde gerade online gebucht. Nimm eine andere Uhrzeit.');
+        slotId = same.id;
+      } else {
+        const { data, error } = await sb.from('slots').insert({ starts_at: at.toISOString(), booked: true, walk_in: true }).select('id').single();
+        if (error) return U.show($('oMsg'), false, 'Eintragen hat nicht geklappt. Lade die Seite neu und versuch es nochmal.');
+        slotId = data.id; made = true;
+      }
+      // 2. Kunde eintragen
+      const acct = phone ? ((customers || []).find(c => c.phone && pkey(c.phone) === pkey(phone)) || {}).user_id : null;
+      const started = Math.min(a, now), ended = Math.min(a + sv.min * 60000, now);
+      const block = $('wkBlock') && $('wkBlock').checked ? wkOverlap() : [];
+      const row = {
+        slot_id: slotId, service: wkSvc, name: name.slice(0, 80), phone: phone.slice(0, 40), note: $('wkNote').value.trim().slice(0, 300),
+        price: price === sv.price ? null : price, walk_in: true, user_id: acct || null,
+        started_at: wkState === 'wait' ? null : new Date(started).toISOString(),
+        done: wkState === 'done', done_at: wkState === 'done' ? new Date(ended).toISOString() : null,
+        freed_slots: block.length ? block.map(s => new Date(s.at).toISOString()) : null
+      };
+      const { error } = await sb.from('bookings').insert(row);
+      if (error) {
+        if (made) await sb.from('slots').delete().eq('id', slotId); else await sb.from('slots').update({ booked: false }).eq('id', slotId);
+        return U.show($('oMsg'), false, 'Eintragen hat nicht geklappt. Versuch es nochmal.');
+      }
+      // 3. Überschneidende freie Online-Zeiten sperren
+      if (block.length) await sb.from('slots').delete().in('id', block.map(s => s.id)).eq('booked', false);
+      // 4. Sitzt er jetzt im Stuhl, rutscht evtl. der nächste Online-Kunde nach hinten
+      let msg = `${name} ist eingetragen und steht in deinem Tagesplan.`;
+      const day = $('wkDate').value;
+      if (wkState === 'live' && day === U.dayKey(new Date())) {
+        const next = slots.filter(s => s.day === day && s.at > a && bookings.some(b => b.slot_id === s.id && !b.done)).sort((x, y) => x.at - y.at)[0];
+        if (next) {
+          const late = Math.max(0, Math.ceil((started + sv.min * 60000 - next.at) / 300000) * 5);
+          const had = (delays[day] && delays[day].minutes) || 0;
+          if (late > had) {
+            await setDelay(day, Math.min(late, 240), new Date(next.at).toISOString());
+            msg += ` Dein nächster Online-Kunde kommt ca. ${late} Min. später dran, er sieht das auf der Website.`;
+          }
+        }
+      }
+      U.show($('oMsg'), true, msg);
+      $('wkName').value = ''; $('wkPhone').value = ''; $('wkPrice').value = ''; $('wkNote').value = '';
+      ovDay = day;
+      await load();
+      wkNow();
+    } finally { $('wkSave').disabled = false; $('oMsg').scrollIntoView({ block: 'center', behavior: 'smooth' }); }
+  });
 
   // ================= Reiter =================
   $('tabs').addEventListener('click', e => {
