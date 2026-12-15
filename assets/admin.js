@@ -62,6 +62,7 @@
     renderReview();
     renderTikTok();
     renderWalkIn();
+    loadSavings();
     const list = b.data.filter(x => x.slots && !x.done && new Date(x.slots.starts_at) >= new Date(from))
       .sort((x, y) => x.slots.starts_at.localeCompare(y.slots.starts_at));
     $('oBookings').innerHTML = list.length ? list.map(x => {
@@ -658,6 +659,173 @@
     const id = e.target.closest('[data-idea]'); if (id) return patchBooking(id.dataset.idea, { film_idea: id.value || null });
   });
   $('ttGoal').addEventListener('click', e => { const g = e.target.closest('[data-goal]'); if (!g) return; try { localStorage.setItem('78cuts_tt_goal', g.dataset.goal); } catch (err) {} renderTikTok(); });
+
+  // ================= Monatsübersicht =================
+  let moMonth = null;
+  const monthOf = x => U.dayKey(new Date(x.slots.starts_at)).slice(0, 7);
+  const monthLabel = (m, opts) => U.dayLabel(m + '-15', opts || { month: 'long', year: 'numeric' });
+  const prevMonth = m => { const [y, mo] = m.split('-').map(Number); return mo === 1 ? `${y - 1}-12` : `${y}-${pad(mo - 1)}`; };
+  const euro = n => (Math.round(n * 100) / 100).toLocaleString('de-DE', { minimumFractionDigits: n % 1 ? 2 : 0, maximumFractionDigits: 2 }) + ' €';
+  function monthStats(m) {
+    const now = Date.now();
+    const list = bookings.filter(x => x.slots && monthOf(x) === m).map(x => ({ ...x, at: new Date(x.slots.starts_at).getTime() }));
+    const done = list.filter(x => x.done);
+    const upcoming = list.filter(x => !x.done && x.at > now - 60 * 60000);
+    const days = [...new Set(done.map(x => U.dayKey(new Date(x.at))))].sort();
+    const revenue = done.reduce((a, x) => a + priceOf(x), 0);
+    return {
+      list, done, upcoming, days, revenue,
+      openValue: upcoming.reduce((a, x) => a + priceOf(x), 0),
+      noshow: list.filter(x => !x.done && x.at + 60 * 60000 < now).length,
+      walkIn: done.filter(x => x.walk_in).length
+    };
+  }
+  function renderMonth() {
+    const cur = U.dayKey(new Date()).slice(0, 7);
+    const months = [...new Set([cur, ...bookings.filter(x => x.slots).map(monthOf)])].filter(m => m <= cur).sort().reverse().slice(0, 12);
+    if (!months.includes(moMonth)) moMonth = cur;
+    $('moMonths').innerHTML = months.map(m => `<button type="button" class="chip" data-mo="${m}" aria-pressed="${m === moMonth}">${m === cur ? 'Dieser Monat' : esc(monthLabel(m, { month: 'short', year: '2-digit' }))}</button>`).join('');
+    const s = monthStats(moMonth), p = monthStats(prevMonth(moMonth)), isCur = moMonth === cur;
+    // Laufender Monat: fair mit dem Vormonat bis zum gleichen Tag vergleichen
+    const today = U.dayKey(new Date()).slice(8);
+    const pRev = isCur ? p.done.filter(x => U.dayKey(new Date(x.at)).slice(8) <= today).reduce((a, x) => a + priceOf(x), 0) : p.revenue;
+    const diff = pRev ? Math.round((s.revenue - pRev) / pRev * 100) : null;
+    const perDay = s.days.length ? s.revenue / s.days.length : 0;
+    const save = s.revenue * svRate() / 100;
+    // Leistungen
+    const bySvc = {};
+    s.done.forEach(x => { const k = x.service || 'Sonstiges'; bySvc[k] = bySvc[k] || { n: 0, sum: 0 }; bySvc[k].n++; bySvc[k].sum += priceOf(x); });
+    // Stammkunden des Monats
+    const byCu = {};
+    s.done.forEach(x => { const k = pkey(x.phone) || String(x.name || '').trim().toLowerCase(); if (!k) return; byCu[k] = byCu[k] || { name: x.name, n: 0, sum: 0 }; byCu[k].n++; byCu[k].sum += priceOf(x); });
+    const top = Object.values(byCu).sort((a, b) => b.n - a.n || b.sum - a.sum).slice(0, 5);
+    // Tage
+    const dayRows = s.days.map(d => { const l = s.done.filter(x => U.dayKey(new Date(x.at)) === d); return { d, n: l.length, rev: l.reduce((a, x) => a + priceOf(x), 0) }; });
+    const maxRev = Math.max(1, ...dayRows.map(r => r.rev));
+    const best = dayRows.slice().sort((a, b) => b.rev - a.rev)[0];
+    const tips = [];
+    const pName = monthLabel(prevMonth(moMonth), { month: 'long' }) + (isCur ? ` bis zum ${+today}.` : '');
+    if (diff !== null) tips.push(diff >= 0 ? `${diff} % mehr Umsatz als im ${pName} (${euro(pRev)}). 📈` : `${Math.abs(diff)} % weniger Umsatz als im ${pName} (${euro(pRev)}).`);
+    if (best && dayRows.length > 1) tips.push(`Bester Tag: ${U.dayLabel(best.d, { weekday: 'long', day: 'numeric', month: 'long' })} mit ${euro(best.rev)} und ${best.n} Kunden.`);
+    if (s.noshow) tips.push(`${s.noshow} Termin${s.noshow > 1 ? 'e sind' : ' ist'} nicht als fertig markiert und fehlt deshalb im Umsatz.`);
+    if (s.revenue) tips.push(`Sparplan: ${svRate()} % davon sind ${euro(save)} zum Zurücklegen.`);
+    $('moBody').innerHTML = `
+      <div class="tiles">
+        <div><b>${euro(s.revenue)}</b><span>Umsatz${isCur ? ' bisher' : ''}</span></div>
+        <div><b>${s.done.length}</b><span>Kunden fertig${s.walkIn ? ` (${s.walkIn} Laufkd.)` : ''}</span></div>
+        <div><b>${s.days.length}</b><span>Arbeitstage</span></div>
+        <div><b>${euro(Math.round(perDay))}</b><span>Ø pro Arbeitstag</span></div>
+        ${isCur ? `<div><b>${euro(s.revenue + s.openValue)}</b><span>Prognose mit ${s.upcoming.length} gebuchten Terminen</span></div>` : ''}
+        <div><b>${diff === null ? '–' : (diff > 0 ? '+' : '') + diff + ' %'}</b><span>zum Vormonat</span></div>
+      </div>
+      ${tips.length ? `<div class="tips">${tips.map(t => `<p>💡 ${esc(t)}</p>`).join('')}</div>` : ''}
+      ${Object.keys(bySvc).length ? `<p class="step" style="margin-top:8px">Leistungen</p>${Object.entries(bySvc).sort((a, b) => b[1].n - a[1].n).map(([k, v]) => `<div class="wk"><span>${esc(k)}</span><div class="bar"><i style="width:${Math.round(v.n / s.done.length * 100)}%"></i></div><b>${v.n}×</b><small>${euro(v.sum)}</small></div>`).join('')}` : ''}
+      ${top.length ? `<p class="step" style="margin-top:20px">Stammkunden im Monat</p><div class="tl">${top.map((c, i) => `<div class="tlr"><time>${i + 1}.</time><span>${esc(c.name)}<small>${euro(c.sum)}</small></span><span class="pill${c.n > 1 ? ' ok' : ''}">${c.n}× da</span></div>`).join('')}</div>` : ''}
+      <p class="step" style="margin-top:20px">Umsatz pro Tag</p>
+      ${dayRows.length ? dayRows.map(r => `<div class="wk"><span>${esc(U.dayLabel(r.d, { weekday: 'short', day: 'numeric', month: 'numeric' }))}</span><div class="bar"><i style="width:${Math.round(r.rev / maxRev * 100)}%"></i></div><b>${euro(r.rev)}</b><small>${r.n} Kd.</small></div>`).join('') : '<p class="empty">In diesem Monat ist noch kein Kunde als fertig markiert.</p>'}`;
+  }
+  $('moMonths').addEventListener('click', e => { const b = e.target.closest('[data-mo]'); if (!b) return; moMonth = b.dataset.mo; renderMonth(); });
+
+  // ================= Sparplan =================
+  let sv = { rate: 20, goals: [], moves: [], ok: false };
+  const svRate = () => sv.rate;
+  async function loadSavings() {
+    const [st, g, mv] = await Promise.all([
+      sb.from('savings_settings').select('rate').eq('id', 1).maybeSingle(),
+      sb.from('savings_goals').select('*').order('pos').order('created_at'),
+      sb.from('savings_moves').select('*').order('day', { ascending: false }).order('created_at', { ascending: false })
+    ]);
+    sv = { rate: st.data ? st.data.rate : 20, goals: g.data || [], moves: mv.data || [], ok: !st.error && !g.error && !mv.error };
+    renderMonth();
+    renderSavings();
+  }
+  function renderSavings() {
+    if (!sv.ok) { $('svTop').innerHTML = '<p class="empty">Der Sparplan konnte nicht geladen werden.</p>'; return; }
+    const cur = U.dayKey(new Date()).slice(0, 7);
+    const pot = sv.moves.reduce((a, m) => a + +m.amount, 0);
+    const putFor = m => sv.moves.filter(x => x.month === m).reduce((a, x) => a + +x.amount, 0);
+    // Monate mit Umsatz, die noch nicht (ganz) zurückgelegt sind: diesen und die 5 davor
+    const rows = []; let m = cur;
+    for (let i = 0; i < 6; i++, m = prevMonth(m)) {
+      const rev = monthStats(m).revenue, soll = Math.round(rev * sv.rate) / 100, ist = putFor(m);
+      if (rev || ist) rows.push({ m, rev, soll, ist, rest: Math.max(0, Math.round((soll - ist) * 100) / 100) });
+    }
+    // Durchschnitt der letzten 3 abgeschlossenen Monate für die Ziel-Rechnung
+    const past = [1, 2, 3].map(i => { let x = cur; for (let k = 0; k < i; k++) x = prevMonth(x); return monthStats(x).revenue; }).filter(Boolean);
+    const avgRev = past.length ? past.reduce((a, b) => a + b, 0) / past.length : monthStats(cur).revenue;
+    const perMonth = avgRev * sv.rate / 100;
+    sv.perMonth = perMonth;
+    $('svTop').innerHTML = `
+      <div class="tiles">
+        <div><b>${euro(pot)}</b><span>im Spartopf</span></div>
+        <div><b>${sv.rate} %</b><span>vom Umsatz zurücklegen</span></div>
+        <div><b>≈ ${euro(Math.round(perMonth))}</b><span>pro Monat${past.length ? ` (Ø der letzten ${past.length} Mon.)` : ''}</span></div>
+      </div>
+      <div class="delay"><span>Sparquote:</span>${[10, 15, 20, 25, 30].map(n => `<button type="button" class="chip" data-rate="${n}" aria-pressed="${n === sv.rate}">${n} %</button>`).join('')}</div>
+      <p class="step" style="margin-top:20px">Zurücklegen pro Monat</p>
+      ${rows.length ? `<div class="tl">${rows.map(r => `<div class="tlr"><time>${esc(monthLabel(r.m, { month: 'short' }))}</time><span>${euro(r.soll)} von ${euro(r.rev)}<small>${r.m === cur ? 'läuft noch · ' : ''}${r.ist ? `schon ${euro(r.ist)} zurückgelegt` : 'noch nichts zurückgelegt'}</small></span>${r.rest > 0 ? `<button type="button" class="mini" data-put="${r.m}" data-amt="${r.rest}">✓ ${euro(r.rest)} zurückgelegt</button>` : `<span class="pill ok">erledigt</span>`}</div>`).join('')}</div>` : '<p class="empty">Sobald du Kunden als fertig markierst, steht hier, wie viel du zurücklegen solltest.</p>'}`;
+    // Ziele: der Spartopf füllt die Ziele der Reihe nach
+    let left = Math.max(0, pot);
+    $('svGoals').innerHTML = sv.goals.length ? sv.goals.map((g, i) => {
+      const tgt = +g.target, have = Math.min(tgt, left); left -= have;
+      const pct = Math.round(have / tgt * 100), rest = tgt - have;
+      let info = rest <= 0 ? '🎉 Geschafft! Das Geld für dieses Ziel ist da.' : '';
+      if (rest > 0 && g.due) {
+        const [y, mo] = g.due.split('-').map(Number), [cy, cm] = cur.split('-').map(Number);
+        const n = (y - cy) * 12 + (mo - cm) + 1;
+        if (n <= 0) info = `Der Termin ist vorbei, es fehlen noch ${euro(rest)}.`;
+        else { const need = rest / n; info = `Noch ${euro(rest)} in ${n} Monat${n > 1 ? 'en' : ''}: das sind ${euro(Math.ceil(need))} pro Monat. ` + (perMonth >= need ? 'Mit deiner Sparquote schaffst du das. ✅' : perMonth > 0 ? `Mit ${sv.rate} % kommst du auf etwa ${euro(Math.round(perMonth))}, also stell die Quote höher oder den Termin später.` : ''); }
+      } else if (rest > 0 && perMonth > 0) {
+        const n = Math.ceil(rest / perMonth);
+        info = `Noch ${euro(rest)}. Mit deiner Sparquote dauert das etwa ${n} Monat${n > 1 ? 'e' : ''}.`;
+      }
+      return `<div class="svg"><div class="top"><b>${esc(g.name)}</b><span>${euro(have)} / ${euro(tgt)}${g.due ? ` · bis ${esc(monthLabel(g.due.slice(0, 7), { month: 'short', year: 'numeric' }))}` : ''}</span></div>
+        <div class="meter"><i style="width:${pct}%"></i></div>
+        <p class="note">${esc(info)}</p>
+        <div class="acts">${i > 0 ? `<button type="button" class="mini" data-gup="${esc(g.id)}">↑ Wichtiger</button>` : ''}<button type="button" class="mini del" data-gdel="${esc(g.id)}">Ziel löschen</button></div></div>`;
+    }).join('') + (sv.goals.length > 1 ? '<p class="note">Der Spartopf füllt deine Ziele von oben nach unten.</p>' : '') : '<p class="empty">Noch kein Sparziel. Leg unten eins an, z. B. eine neue Maschine.</p>';
+    $('svHist').innerHTML = sv.moves.length ? `<div class="tl">${sv.moves.slice(0, 20).map(x => `<div class="tlr"><time>${esc(U.dayLabel(x.day, { day: 'numeric', month: 'numeric' }))}</time><span>${+x.amount > 0 ? 'Eingezahlt' : 'Entnommen'}<small>${x.month ? 'für ' + esc(monthLabel(x.month, { month: 'long' })) : ''}${x.month && x.note ? ' · ' : ''}${esc(x.note || '')}</small></span><span class="pill ${+x.amount > 0 ? 'ok' : 'bad'}">${+x.amount > 0 ? '+' : '−'}${euro(Math.abs(+x.amount))}</span><button type="button" class="mini del" data-mdel="${esc(x.id)}" aria-label="Eintrag löschen">✕</button></div>`).join('')}</div>` : '<p class="empty">Noch keine Einzahlungen.</p>';
+  }
+  async function svDo(q, okText) {
+    const { error } = await q;
+    if (error) U.show($('oMsg'), false, 'Speichern hat nicht geklappt.');
+    else if (okText) U.show($('oMsg'), true, okText);
+    loadSavings();
+  }
+  $('svTop').addEventListener('click', e => {
+    const r = e.target.closest('[data-rate]');
+    if (r) { sv.rate = +r.dataset.rate; renderSavings(); renderMonth(); return svDo(sb.from('savings_settings').upsert({ id: 1, rate: sv.rate, updated_at: new Date().toISOString() })); }
+    const p = e.target.closest('[data-put]');
+    if (p) { p.disabled = true; svDo(sb.from('savings_moves').insert({ month: p.dataset.put, amount: +p.dataset.amt, day: U.dayKey(new Date()) }), `${euro(+p.dataset.amt)} in den Spartopf gelegt. 💰`); }
+  });
+  $('svGoals').addEventListener('click', async e => {
+    const d = e.target.closest('[data-gdel]');
+    if (d) { const g = sv.goals.find(x => x.id === d.dataset.gdel); if (g && confirm(`Sparziel „${g.name}“ löschen? Das Geld im Spartopf bleibt.`)) svDo(sb.from('savings_goals').delete().eq('id', g.id)); return; }
+    const u = e.target.closest('[data-gup]');
+    if (u) {
+      const i = sv.goals.findIndex(x => x.id === u.dataset.gup); if (i < 1) return;
+      const order = sv.goals.slice(); [order[i - 1], order[i]] = [order[i], order[i - 1]];
+      await Promise.all(order.map((g, k) => sb.from('savings_goals').update({ pos: k }).eq('id', g.id)));
+      loadSavings();
+    }
+  });
+  $('svGoalForm').addEventListener('submit', e => {
+    e.preventDefault();
+    const due = $('svgDue').value;
+    svDo(sb.from('savings_goals').insert({ name: $('svgName').value.trim(), target: +$('svgTarget').value, due: due ? due + '-01' : null, pos: sv.goals.length }), 'Sparziel angelegt.');
+    e.target.reset(); e.target.closest('details').open = false;
+  });
+  $('svMoveForm').addEventListener('submit', e => {
+    e.preventDefault();
+    const dir = e.submitter && e.submitter.dataset.dir === '-1' ? -1 : 1, amt = +$('svmAmount').value;
+    if (!(amt > 0)) return;
+    svDo(sb.from('savings_moves').insert({ amount: dir * amt, note: $('svmNote').value.trim() || null, day: U.dayKey(new Date()) }), dir > 0 ? `${euro(amt)} eingezahlt.` : `${euro(amt)} entnommen.`);
+    e.target.reset();
+  });
+  $('svHist').addEventListener('click', e => {
+    const d = e.target.closest('[data-mdel]'); if (!d) return;
+    if (confirm('Diesen Eintrag löschen?')) svDo(sb.from('savings_moves').delete().eq('id', d.dataset.mdel));
+  });
 
   start();
   setInterval(() => { if (!$('ownView').hidden && !document.querySelector('.edit:not([hidden]), .ag .acts:not([hidden])')) load(); }, 60000);

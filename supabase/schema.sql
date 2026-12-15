@@ -509,3 +509,37 @@ alter table public.bookings add column if not exists freed_slots timestamptz[]; 
 alter table public.slots add column if not exists walk_in boolean not null default false; -- Zeit nur für einen Laufkunden angelegt
 -- notify_new_booking überspringt Laufkunden (keine ntfy-Nachricht an dich selbst):
 --   if new.group_pos > 1 or new.walk_in then return new; end if;
+
+-- Sparplan (nur Inhaber): Sparquote, Sparziele und Ein-/Auszahlungen im Spartopf
+create table if not exists public.savings_settings (
+  id int primary key default 1 check (id = 1),
+  rate int not null default 20 check (rate between 0 and 100),
+  updated_at timestamptz not null default now()
+);
+create table if not exists public.savings_goals (
+  id uuid primary key default gen_random_uuid(),
+  name text not null check (length(name) between 1 and 80),
+  target numeric(10,2) not null check (target > 0),
+  due date,
+  pos int not null default 0,
+  created_at timestamptz not null default now()
+);
+create table if not exists public.savings_moves (
+  id uuid primary key default gen_random_uuid(),
+  day date not null default current_date,
+  month text check (month ~ '^\d{4}-\d{2}$'),
+  amount numeric(10,2) not null check (amount <> 0),
+  note text check (length(note) <= 200),
+  created_at timestamptz not null default now()
+);
+alter table public.savings_settings enable row level security;
+alter table public.savings_goals enable row level security;
+alter table public.savings_moves enable row level security;
+drop policy if exists "sparen inhaber" on public.savings_settings;
+create policy "sparen inhaber" on public.savings_settings for all to authenticated using (public.is_admin()) with check (public.is_admin());
+drop policy if exists "sparen inhaber" on public.savings_goals;
+create policy "sparen inhaber" on public.savings_goals for all to authenticated using (public.is_admin()) with check (public.is_admin());
+drop policy if exists "sparen inhaber" on public.savings_moves;
+create policy "sparen inhaber" on public.savings_moves for all to authenticated using (public.is_admin()) with check (public.is_admin());
+grant select, insert, update, delete on public.savings_settings, public.savings_goals, public.savings_moves to authenticated;
+insert into public.savings_settings (id) values (1) on conflict do nothing;
