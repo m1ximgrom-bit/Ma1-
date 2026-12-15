@@ -3,6 +3,7 @@
   const { $, esc, pad } = U;
   if (!U.configured()) { $('setup').hidden = false; return; }
   const sb = U.client();
+  let showDone = false;
   let delays = {}, slots = [], stampCount = {}, bookings = [], ovDay = null, notes = {}, customers = [], stamped = new Set();
   // Kundenkonto zu einer Buchung: angemeldet gebucht, sonst gleiche Telefonnummer wie im Kundenprofil
   const acctOf = x => x.user_id || ((customers || []).find(c => c.phone && pkey(c.phone) === pkey(x.phone)) || {}).user_id || '';
@@ -60,7 +61,7 @@
     renderCustomers();
     renderReview();
     renderTikTok();
-    const list = b.data.filter(x => x.slots && new Date(x.slots.starts_at) >= new Date(from))
+    const list = b.data.filter(x => x.slots && !x.done && new Date(x.slots.starts_at) >= new Date(from))
       .sort((x, y) => x.slots.starts_at.localeCompare(y.slots.starts_at));
     $('oBookings').innerHTML = list.length ? list.map(x => {
       const d = new Date(x.slots.starts_at);
@@ -135,7 +136,12 @@
       const all = slots.filter(s => s.day === d), n = all.filter(s => byslot[s.id]).length;
       return `<button type="button" class="chip${d === today ? ' today' : ''}" data-ov="${d}" aria-pressed="${d === ovDay}">${d === today ? 'Heute' : esc(U.dayLabel(d, { weekday: 'short', day: 'numeric', month: 'numeric' }))}<small>${n} von ${all.length} gebucht</small></button>`;
     }).join('');
-    const list = slots.filter(s => s.day === ovDay).sort((a, b) => a.at - b.at);
+    // Fertige Termine ausblenden (bleiben sichtbar, bis der Stempel vergeben ist)
+    const isDone = s => { const x = byslot[s.id]; return x && x.done && !(acctOf(x) && !stamped.has(x.id)); };
+    const all = slots.filter(s => s.day === ovDay).sort((a, b) => a.at - b.at);
+    const nDone = all.filter(isDone).length;
+    const list = showDone ? all : all.filter(s => !isDone(s));
+    const doneTgl = nDone ? `<button type="button" class="mini showdone" data-showdone>${showDone ? 'Fertige ausblenden' : `✓ ${nDone} fertig – anzeigen`}</button>` : '';
     $('ovAgenda').innerHTML = !ovDay ? '<p class="empty">Noch keine Zeiten angelegt.</p>'
       : `<h3>${esc(U.dayLabel(ovDay, { weekday: 'long', day: 'numeric', month: 'long' }))}</h3>` + delayBar(ovDay) + list.map(s => {
         const x = byslot[s.id], past = s.at + 45 * 60000 < Date.now();
@@ -148,7 +154,7 @@
           <a href="tel:${esc(x.phone.replace(/[^\d+]/g, ''))}">${esc(x.phone)}</a>${x.note ? `<em>„${esc(x.note)}“</em>` : ''}${x.moved_from ? '<span class="badge">verschoben</span>' : ''}${noteHtml(x.phone)}
           <div class="quick">${quickHtml(x)}<button type="button" class="mini film" data-film="${esc(x.id)}" aria-pressed="${!!x.film}">🎬 ${x.film ? 'wird gefilmt' : 'Filmen'}</button><button type="button" class="tgl" data-tgl>Bearbeiten</button><button type="button" class="mini del" data-cancel="${esc(x.id)}" data-slot="${esc(x.slot_id)}">Termin löschen</button></div>
           <div class="acts" hidden>${actsHtml(x)}</div><div class="edit" hidden></div></div></div>`;
-      }).join('');
+      }).join('') + doneTgl;
   }
   // Kunden mit Konto: Stempelkarte, Mitglied seit
   function renderCustomers() {
@@ -233,6 +239,7 @@
     load();
   });
   $('ovAgenda').addEventListener('click', e => {
+    if (e.target.closest('[data-showdone]')) { showDone = !showDone; return renderOverview(); }
     const t = e.target.closest('[data-tgl]'); if (!t) return onAct(e);
     const row = t.closest('.ag'), a = row.querySelector('.acts'), open = a.hidden;
     a.hidden = !open; t.textContent = open ? 'Schließen' : 'Bearbeiten';
