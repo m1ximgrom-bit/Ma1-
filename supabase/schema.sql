@@ -543,3 +543,66 @@ drop policy if exists "sparen inhaber" on public.savings_moves;
 create policy "sparen inhaber" on public.savings_moves for all to authenticated using (public.is_admin()) with check (public.is_admin());
 grant select, insert, update, delete on public.savings_settings, public.savings_goals, public.savings_moves to authenticated;
 insert into public.savings_settings (id) values (1) on conflict do nothing;
+
+-- ============ Verschieben auf jede beliebige Uhrzeit (2026-12-16) ============
+-- Alle früheren Zeiten eines Termins, damit Gäste ihn auch nach mehrmaligem Verschieben wiederfinden
+alter table public.bookings add column if not exists moved_slots uuid[];
+
+create or replace function public.move_booking_at(p_booking uuid, p_at timestamptz) returns uuid
+language plpgsql security definer set search_path = public as $$
+declare
+  v_old uuid;
+  v_old_at timestamptz;
+  v_old_walk boolean;
+  v_new uuid;
+  v_new_booked boolean;
+begin
+  if not public.is_admin() then raise exception 'forbidden'; end if;
+  if p_at < now() - interval '30 minutes' then raise exception 'past'; end if;
+  select b.slot_id, s.starts_at, s.walk_in into v_old, v_old_at, v_old_walk
+    from bookings b join slots s on s.id = b.slot_id where b.id = p_booking for update of b;
+  if not found then raise exception 'notfound'; end if;
+  if v_old_at = p_at then return v_old; end if;
+
+  select id, booked into v_new, v_new_booked from slots where starts_at = p_at for update;
+  if found then
+    if v_new_booked then raise exception 'taken'; end if;
+    update slots set booked = true where id = v_new;
+  elsif v_old_walk then
+    -- Eigene Extra-Zeit: einfach mitnehmen
+    v_new := v_old;
+    update slots set starts_at = p_at where id = v_old;
+  else
+    insert into slots (starts_at, booked, walk_in) values (p_at, true, true) returning id into v_new;
+  end if;
+
+  update bookings set slot_id = v_new,
+    moved_from = coalesce(moved_from, v_old_at),
+    moved_from_slot = coalesce(moved_from_slot, v_old),
+    moved_slots = array_append(coalesce(moved_slots, case when moved_from_slot is null then array[]::uuid[] else array[moved_from_slot] end), v_old)
+  where id = p_booking;
+
+  if v_new <> v_old then
+    if v_old_walk then
+      delete from slots where id = v_old;   -- krumme Extra-Zeit nicht online freigeben
+    else
+      update slots set booked = false where id = v_old;
+    end if;
+  end if;
+  return v_new;
+end;
+$$;
+revoke all on function public.move_booking_at(uuid, timestamptz) from public, anon;
+grant execute on function public.move_booking_at(uuid, timestamptz) to authenticated;
+
+-- Gäste: auch über frühere Zeiten finden
+create or replace function public.moved_bookings(p_slots uuid[])
+returns table (old_slot uuid, new_slot uuid, starts_at timestamptz)
+language sql stable security definer set search_path = public as $$
+  select o.old, b.slot_id, s.starts_at
+  from bookings b join slots s on s.id = b.slot_id
+  cross join lateral unnest(coalesce(b.moved_slots, array[b.moved_from_slot])) o(old)
+  where o.old = any(p_slots[1:10]) and o.old <> b.slot_id;
+$$;
+revoke all on function public.moved_bookings(uuid[]) from public;
+grant execute on function public.moved_bookings(uuid[]) to anon, authenticated;

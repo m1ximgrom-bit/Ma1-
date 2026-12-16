@@ -356,3 +356,12 @@ nav ul + .navlogin{margin-left:0}
 #svHist .tlr{grid-template-columns:56px 1fr auto auto}
 #svTop .tlr .mini{white-space:nowrap}
 .svadd summary{cursor:pointer;font-weight:600;padding:10px 0;color:var(--silver)}
+
+/* Verschieben */
+.edit .mvsteps{display:flex;flex-wrap:wrap;gap:6px}
+.edit .mvsteps .chip{min-height:44px;padding:6px 12px;background:var(--card2,transparent);color:inherit;border:1px solid var(--line,#444);border-radius:10px;font-weight:600;display:flex;flex-direction:column;align-items:center;line-height:1.1}
+.edit .mvsteps .chip small{font-weight:400;opacity:.7;font-size:.8em}
+.edit .mvown{display:flex;flex-wrap:wrap;gap:6px;align-items:stretch}
+.edit .mvown input,.edit .mvown select{flex:1 1 120px;min-height:44px}
+.edit .mvown button{flex:1 1 140px}
+.edit .mvmsg{margin:0}

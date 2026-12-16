@@ -103,6 +103,54 @@
       + `<button type="button" class="mini" data-undone="${esc(x.id)}">Doch nicht fertig</button>`;
   }
 
+  // Verschieben: schnell früher/später, freie Online-Zeit oder jede eigene Uhrzeit
+  const slotAt = x => { const s = slots.find(y => y.id === x.slot_id); return s ? s.at : x.slots ? new Date(x.slots.starts_at).getTime() : null; };
+  function moveHtml(x) {
+    const at = slotAt(x), now = Date.now(), day = at ? U.dayKey(new Date(at)) : U.dayKey(new Date());
+    const steps = [-30, -15, -5, 5, 15, 30].map(m => [m, at + m * 60000]).filter(([, t]) => t > now - 30 * 60000);
+    const free = slots.filter(s => !s.booked && s.at > now).sort((a, b) => a.at - b.at);
+    return `<label class="f">${esc(x.name)} verschieben${at ? ` (jetzt ${esc(U.dayLabel(day, { weekday: 'short', day: 'numeric', month: 'numeric' }))} · ${esc(U.timeStr(new Date(at)))} Uhr)` : ''}</label>
+      <div class="mvsteps">${steps.map(([m, t]) => `<button type="button" class="chip" data-moveto="${esc(x.id)}" data-at="${t}">${m < 0 ? '−' : '+'}${Math.abs(m)} Min<small>${esc(U.timeStr(new Date(t)))}</small></button>`).join('')}</div>
+      <label class="f">Eigene Uhrzeit</label>
+      <div class="mvown"><input type="date" value="${esc(day)}" min="${esc(U.dayKey(new Date()))}"><input type="time" value="${at ? esc(U.timeStr(new Date(at))) : ''}"><button type="button" data-moveto="${esc(x.id)}" data-own>Auf diese Zeit</button></div>
+      ${free.length ? `<label class="f">Oder freie Online-Zeit</label><div class="mvown"><select>${free.map(s => `<option value="${s.at}">${esc(U.dayLabel(s.day, { weekday: 'short', day: 'numeric', month: 'numeric' }))} · ${esc(s.time)} Uhr</option>`).join('')}</select><button type="button" data-moveto="${esc(x.id)}" data-pick>Verschieben</button></div>` : ''}
+      <p class="mvmsg" hidden></p>
+      <p class="note">Ist der Kunde angemeldet oder hat auf diesem Handy gebucht, sieht er die neue Zeit auf der Website. Ruf ihn trotzdem kurz an.</p>`;
+  }
+  // Wer wäre zur neuen Zeit schon auf dem Stuhl?
+  function moveClash(x, t) {
+    const len = svcOf(x.service).min * 60000;
+    return bookings.filter(b => b.id !== x.id && !b.done).find(b => {
+      const bt = slotAt(b); if (bt == null) return false;
+      return bt < t + len && t < bt + svcOf(b.service).min * 60000;
+    });
+  }
+  async function doMove(btn) {
+    const x = bookings.find(y => y.id === btn.dataset.moveto); if (!x) return;
+    const box = btn.closest('.edit') && btn.closest('.edit').querySelector('.mvmsg');
+    const say = (ok, text) => { U.show($('oMsg'), ok, text); if (box) { U.show(box, ok, text); box.classList.add('mvmsg'); box.hidden = false; } };
+    let t = +btn.dataset.at;
+    if ('own' in btn.dataset) {
+      const [d, tm] = btn.parentElement.querySelectorAll('input');
+      if (!d.value || !tm.value) return say(false, 'Bitte wähle Tag und Uhrzeit.');
+      t = U.toInstant(d.value, tm.value).getTime();
+    } else if ('pick' in btn.dataset) t = +btn.parentElement.querySelector('select').value;
+    if (!t) return;
+    if (t < Date.now() - 30 * 60000) return say(false, 'Diese Zeit liegt schon in der Vergangenheit.');
+    if (t === slotAt(x)) return say(false, 'Das ist schon die aktuelle Zeit.');
+    const other = moveClash(x, t);
+    if (other && btn.dataset.sure !== String(t)) {
+      btn.dataset.sure = String(t);
+      return say(false, `Achtung: Um ${U.timeStr(new Date(t))} Uhr überschneidet sich das mit ${other.name} (${U.timeStr(new Date(slotAt(other)))} Uhr). Tipp nochmal, um trotzdem zu verschieben.`);
+    }
+    btn.disabled = true;
+    const { error } = await sb.rpc('move_booking_at', { p_booking: x.id, p_at: new Date(t).toISOString() });
+    btn.disabled = false;
+    if (error) return say(false, /taken/.test(error.message) ? 'Um genau diese Uhrzeit ist schon jemand eingetragen. Nimm eine Minute früher oder später.' : /past/.test(error.message) ? 'Diese Zeit liegt schon in der Vergangenheit.' : 'Verschieben hat nicht geklappt.');
+    say(true, `${x.name} ist jetzt um ${U.timeStr(new Date(t))} Uhr${U.dayKey(new Date(t)) !== U.dayKey(new Date(slotAt(x))) ? ` am ${U.dayLabel(U.dayKey(new Date(t)), { weekday: 'long', day: 'numeric', month: 'numeric' })}` : ''}.`);
+    return load();
+  }
+
   // Knöpfe einer Buchung (in „Kommende Buchungen“ und im Tagesplan)
   function actsHtml(x) {
     const need = window.CONFIG.STAMPS_NEEDED, cur = x.user_id ? Math.max(0, stampCount[x.user_id] || 0) : null;
@@ -154,7 +202,7 @@
           <b>${esc(x.name)}</b>${x.group_size > 1 ? ` <span class="badge">Person ${esc(x.group_pos)}/${esc(x.group_size)}</span>` : ''}${x.walk_in ? ' <span class="badge">Laufkunde</span>' : ''}${x.done ? ' <span class="badge">erledigt</span>' : ''}
           <span class="sv${bart ? ' bart' : ''}">${bart ? 'Haarschnitt + Bart' : esc(x.service)} · ${esc(priceOf(x))} €${x.price != null ? ' (angepasst)' : ''}</span>
           ${x.phone ? `<a href="tel:${esc(x.phone.replace(/[^\d+]/g, ''))}">${esc(x.phone)}</a>` : ''}${x.note ? `<em>„${esc(x.note)}“</em>` : ''}${x.moved_from ? '<span class="badge">verschoben</span>' : ''}${noteHtml(x.phone)}
-          <div class="quick">${quickHtml(x)}<button type="button" class="mini film" data-film="${esc(x.id)}" aria-pressed="${!!x.film}">🎬 ${x.film ? 'wird gefilmt' : 'Filmen'}</button><button type="button" class="tgl" data-tgl>Bearbeiten</button><button type="button" class="mini del" data-cancel="${esc(x.id)}" data-slot="${esc(x.slot_id)}">Termin löschen</button></div>
+          <div class="quick">${quickHtml(x)}<button type="button" class="mini film" data-film="${esc(x.id)}" aria-pressed="${!!x.film}">🎬 ${x.film ? 'wird gefilmt' : 'Filmen'}</button>${x.done ? '' : `<button type="button" class="mini" data-move="${esc(x.id)}">⇄ Verschieben</button>`}<button type="button" class="tgl" data-tgl>Bearbeiten</button><button type="button" class="mini del" data-cancel="${esc(x.id)}" data-slot="${esc(x.slot_id)}">Termin löschen</button></div>
           <div class="acts" hidden>${actsHtml(x)}</div><div class="edit" hidden></div></div></div>`;
       }).join('') + doneTgl;
   }
@@ -300,9 +348,7 @@
       if (nb) {
         ed.innerHTML = `<label class="f">Private Notiz zu ${esc(x.name)} (sieht nur du, gilt für alle Termine mit dieser Nummer)</label><textarea rows="3" maxlength="1000">${esc(notes[pkey(x.phone)] || '')}</textarea><button type="button" data-savenote="${esc(pkey(x.phone))}">Notiz speichern</button>`;
       } else {
-        const free = slots.filter(s => !s.booked && s.at > Date.now()).sort((a, b) => a.at - b.at);
-        ed.innerHTML = free.length ? `<label class="f">Neue Zeit für ${esc(x.name)}</label><select>${free.map(s => `<option value="${esc(s.id)}">${esc(U.dayLabel(s.day, { weekday: 'short', day: 'numeric', month: 'numeric' }))} · ${esc(s.time)} Uhr</option>`).join('')}</select><button type="button" data-savemove="${esc(x.id)}">Verschieben</button><p class="note">Ist der Kunde angemeldet oder hat auf diesem Handy gebucht, sieht er die neue Zeit auf der Website. Ruf ihn trotzdem kurz an.</p>`
-          : '<p class="note">Es gibt gerade keine freien Zeiten. Lege zuerst neue Zeiten an.</p>';
+        ed.innerHTML = moveHtml(x);
       }
       return;
     }
@@ -315,13 +361,8 @@
       U.show($('oMsg'), !error, error ? 'Notiz speichern hat nicht geklappt.' : 'Notiz gespeichert.');
       return load();
     }
-    const sm = e.target.closest('[data-savemove]');
-    if (sm) {
-      sm.disabled = true;
-      const { error } = await sb.rpc('move_booking', { p_booking: sm.dataset.savemove, p_new_slot: sm.parentElement.querySelector('select').value });
-      U.show($('oMsg'), !error, error ? (/taken/.test(error.message) ? 'Diese Zeit ist inzwischen vergeben.' : 'Verschieben hat nicht geklappt.') : 'Termin verschoben.');
-      return load();
-    }
+    const mt = e.target.closest('[data-moveto]');
+    if (mt) return doMove(mt);
     const st = e.target.closest('[data-start]');
     if (st) {
       st.disabled = true;
