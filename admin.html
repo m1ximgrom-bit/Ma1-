@@ -6,7 +6,7 @@
 <meta name="robots" content="noindex">
 <title>78 cuts · Inhaber-Bereich</title>
 <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="assets/style.css?v=20261215e">
+<link rel="stylesheet" href="assets/style.css?v=20261220a">
 </head>
 <body>
 <nav><div class="wrap">
@@ -133,6 +133,14 @@
   </div>
   <div class="own" data-pane="zeiten" hidden>
     <div class="panel">
+      <p class="step">Tag sperren</p>
+      <p class="note">An einem gesperrten Tag wird nicht geschnitten: Alle freien Zeiten verschwinden von der Website und kommen auch nachts nicht wieder. Schon gebuchte Termine bleiben stehen, die musst du selbst absagen oder verschieben.</p>
+      <label class="f" for="cDay">Tag</label><input type="date" id="cDay">
+      <div id="cInfo"></div>
+      <p><button class="btn" id="cLock" style="width:100%;margin-top:10px">🚫 An diesem Tag nicht schneiden</button></p>
+      <div id="cList"></div>
+    </div>
+    <div class="panel">
       <p class="step">Schnell freischalten</p>
       <p class="note">Neue Termine kommen jede Nacht automatisch dazu (immer 2 Wochen im Voraus). Dieser Knopf füllt die nächsten 2 Wochen sofort auf, falls etwas fehlt. Schon vorhandene Zeiten bleiben, wie sie sind.</p>
       <p><button class="btn" id="oAuto" style="width:100%">Alle Termine nach Öffnungszeiten freischalten</button></p>
@@ -158,9 +166,9 @@
 
 <section id="setup" hidden><div class="wrap"><p class="empty">Die Datenbank ist noch nicht verbunden. Trage in config.js die Supabase-Daten ein.</p></div></section>
 
-<script src="config.js?v=20261215e"></script>
+<script src="config.js?v=20261220a"></script>
 <script src="assets/vendor/supabase.js"></script>
-<script src="assets/common.js?v=20261215e"></script>
-<script src="assets/admin.js?v=20261215e"></script>
+<script src="assets/common.js?v=20261220a"></script>
+<script src="assets/admin.js?v=20261220a"></script>
 </body>
 </html>
