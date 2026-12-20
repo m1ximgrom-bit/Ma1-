@@ -4,7 +4,7 @@
   if (!U.configured()) { $('setup').hidden = false; return; }
   const sb = U.client();
   let showDone = false;
-  let delays = {}, slots = [], stampCount = {}, bookings = [], ovDay = null, notes = {}, customers = [], stamped = new Set();
+  let closed = new Set(), closedOk = true, delays = {}, slots = [], stampCount = {}, bookings = [], ovDay = null, notes = {}, customers = [], stamped = new Set();
   // Kundenkonto zu einer Buchung: angemeldet gebucht, sonst gleiche Telefonnummer wie im Kundenprofil
   const acctOf = x => x.user_id || ((customers || []).find(c => c.phone && pkey(c.phone) === pkey(x.phone)) || {}).user_id || '';
   // Telefonnummer als Schlüssel für Notizen: nur Ziffern, +49/0049 wie 0
@@ -24,7 +24,7 @@
       $('ownView').hidden = true; $('loginView').hidden = false;
       return U.show($('lMsg'), false, `Du bist gerade mit ${session.user.email} angemeldet. Das ist kein Inhaber-Konto. Tippe oben auf „Abmelden“ und melde dich mit deiner Inhaber-E-Mail an.`);
     }
-    $('oDate').value = $('oDate').value || U.dayKey(new Date()); load();
+    $('oDate').value = $('oDate').value || U.dayKey(new Date()); $('cDay').value = $('cDay').value || U.dayKey(new Date()); load();
   }
 
   $('loginForm').addEventListener('submit', async e => {
@@ -37,15 +37,17 @@
 
   async function load() {
     const from = U.toInstant(U.dayKey(new Date()), '00:00').toISOString();
-    const [s, b, st, rw, cn, cu, dl] = await Promise.all([
+    const [s, b, st, rw, cn, cu, dl, cl] = await Promise.all([
       sb.from('slots').select('id,starts_at,booked,walk_in').gte('starts_at', from).order('starts_at'),
       sb.from('bookings').select('id,slot_id,service,name,phone,note,user_id,done,group_size,group_pos,moved_from,price,done_at,started_at,film,film_ok,film_status,film_idea,walk_in,freed_slots,slots(starts_at)'),
       sb.from('stamps').select('user_id,booking_id'),
       sb.from('rewards').select('user_id'),
       sb.from('customer_notes').select('phone_key,note'),
       sb.rpc('admin_customers'),
-      sb.from('day_delay').select('day,minutes,from_at').gte('day', U.dayKey(new Date()))
+      sb.from('day_delay').select('day,minutes,from_at').gte('day', U.dayKey(new Date())),
+      sb.from('closed_days').select('day').gte('day', U.dayKey(new Date())).order('day')
     ]);
+    closedOk = !cl.error; closed = new Set((cl.data || []).map(r => r.day));
     delays = {}; (dl.data || []).forEach(r => { delays[r.day] = r; });
     customers = cu.error ? null : cu.data || [];
     stamped = new Set((st.data || []).map(x => x.booking_id).filter(Boolean));
@@ -57,6 +59,7 @@
     slots = s.data.map(r => { const d = new Date(r.starts_at); return { ...r, day: U.dayKey(d), time: U.timeStr(d), at: d.getTime() }; });
     renderSlots();
     bookings = b.data;
+    renderClosed();
     renderOverview();
     renderCustomers();
     renderReview();
@@ -188,6 +191,48 @@
   }
   $('oDate').addEventListener('change', renderSlots);
 
+  // Tag sperren: freie Zeiten weg, nachts keine neuen; gebuchte Termine bleiben
+  function renderClosed() {
+    const d = $('cDay').value, btn = $('cLock');
+    btn.dataset.sure = '';
+    if (!closedOk) {
+      $('cInfo').innerHTML = '<p class="msg err" style="display:block">Die Datenbank kennt gesperrte Tage noch nicht. Das Update muss erst im Supabase SQL Editor laufen.</p>';
+      btn.disabled = true; $('cList').innerHTML = ''; return;
+    }
+    btn.disabled = !d;
+    const list = slots.filter(s => s.day === d), nb = list.filter(s => s.booked).length, nf = list.length - nb;
+    const isClosed = closed.has(d);
+    btn.textContent = isClosed ? '✅ Tag wieder öffnen' : '🚫 An diesem Tag nicht schneiden';
+    btn.classList.toggle('ghost', isClosed);
+    $('cInfo').innerHTML = !d ? '' : isClosed
+      ? `<p class="note">🚫 ${esc(U.dayLabel(d, { weekday: 'long', day: 'numeric', month: 'long' }))} ist gesperrt.${nb ? ` Es gibt noch ${nb} gebuchte${nb > 1 ? '' : 'n'} Termin${nb > 1 ? 'e' : ''}.` : ''}</p>`
+      : `<p class="note">${esc(U.dayLabel(d, { weekday: 'long', day: 'numeric', month: 'long' }))}: ${nf} frei, ${nb} gebucht.</p>`
+        + (nb ? `<p class="msg err" style="display:block">Achtung: ${nb} Kunde${nb > 1 ? 'n haben' : ' hat'} an diesem Tag schon gebucht. Die Termine bleiben stehen. Sag Bescheid oder verschieb sie.</p>` : '');
+    const days = [...closed].sort();
+    $('cList').innerHTML = days.length
+      ? '<p class="step" style="margin-top:20px">Gesperrte Tage</p><div class="slots">' + days.map(x => `<div class="slot"><b>${esc(U.dayLabel(x, { weekday: 'short', day: 'numeric', month: 'numeric' }))}</b><span class="st b">zu</span><button type="button" data-open="${esc(x)}">Wieder öffnen</button></div>`).join('') + '</div>'
+      : '';
+  }
+  async function setClosed(day, on) {
+    const { data, error } = await sb.rpc('set_day_closed', { p_day: day, p_closed: on });
+    const lbl = U.dayLabel(day, { weekday: 'long', day: 'numeric', month: 'long' });
+    if (error) U.show($('oMsg'), false, 'Das hat nicht geklappt. Bitte versuch es nochmal.');
+    else U.show($('oMsg'), true, on
+      ? `${lbl} ist gesperrt. ${data.slots} freie Zeit${data.slots === 1 ? '' : 'en'} entfernt.${data.booked ? ` ${data.booked} gebuchte${data.booked > 1 ? '' : 'r'} Termin${data.booked > 1 ? 'e bleiben' : ' bleibt'} stehen.` : ''}`
+      : `${lbl} ist wieder offen. ${data.slots} Zeit${data.slots === 1 ? '' : 'en'} nach Öffnungszeiten freigeschaltet.`);
+    $('oMsg').scrollIntoView({ block: 'center', behavior: 'smooth' });
+    load();
+  }
+  $('cDay').addEventListener('change', renderClosed);
+  $('cLock').addEventListener('click', () => {
+    const d = $('cDay').value, btn = $('cLock'); if (!d) return;
+    if (closed.has(d)) return setClosed(d, false);
+    const nb = slots.filter(s => s.day === d && s.booked).length;
+    if (nb && btn.dataset.sure !== '1') { btn.dataset.sure = '1'; btn.textContent = `Trotzdem sperren? (${nb} gebucht)`; return; }
+    setClosed(d, true);
+  });
+  $('cList').addEventListener('click', e => { const b = e.target.closest('[data-open]'); if (b) setClosed(b.dataset.open, false); });
+
   function targetDays() {
     const d = $('oDate').value, r = $('oRepeat').value;
     const [y, m, dd] = d.split('-').map(Number);
@@ -197,8 +242,9 @@
   }
   async function addTimes(times, days) {
     if (!$('oDate').value) return U.show($('oMsg'), false, 'Bitte wähle einen Tag.');
-    const rows = [];
-    for (const day of days) for (const t of times) {
+    const rows = [], open = days.filter(d => !closed.has(d));
+    if (!open.length) return U.show($('oMsg'), false, 'Dieser Tag ist gesperrt. Öffne ihn oben unter „Tag sperren“ zuerst wieder.');
+    for (const day of open) for (const t of times) {
       const at = U.toInstant(day, t);
       if (at > new Date()) rows.push({ starts_at: at.toISOString() });
     }
@@ -219,7 +265,7 @@
     const C = window.CONFIG, rows = [], now = new Date();
     for (const day of U.nextDays(C.BOOK_DAYS_AHEAD)) {
       const h = C.HOURS[(new Date(day + 'T12:00:00Z').getUTCDay() + 6) % 7];
-      if (h[2]) continue;
+      if (h[2] || closed.has(day)) continue;
       for (const m of String(h[1]).matchAll(/(\d\d):(\d\d)\s*[–-]\s*(\d\d):(\d\d)/g)) {
         for (let t = +m[1] * 60 + +m[2]; t + 45 <= +m[3] * 60 + +m[4]; t += 45) {
           const at = U.toInstant(day, pad(Math.floor(t / 60)) + ':' + pad(t % 60));

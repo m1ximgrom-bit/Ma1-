@@ -80,7 +80,7 @@
   }
 
   const days = U.nextDays(C.BOOK_DAYS_AHEAD).filter(d => !C.HOURS[(new Date(d + 'T12:00:00Z').getUTCDay() + 6) % 7][2]);
-  let slots = [], selDay = null, selSlot = null, ppl = 1;
+  let slots = [], selDay = null, selSlot = null, ppl = 1, closedDays = new Set();
   // Für mehrere Personen: direkt aufeinanderfolgende freie Zeiten am selben Tag (Abstand höchstens 60 Min.)
   function group(sl) {
     const day = slots.filter(x => x.day === sl.day).sort((a, b) => a.at - b.at);
@@ -101,7 +101,7 @@
     if (!selDay || !ok.some(s => s.day === selDay)) selDay = days.find(d => ok.some(s => s.day === d)) || days[0];
     $('days').innerHTML = days.map(d => {
       const n = ok.filter(s => s.day === d).length;
-      return `<button type="button" class="chip" data-d="${d}" aria-pressed="${d === selDay}" ${n ? '' : 'disabled'}>${U.dayLabel(d, { weekday: 'short', day: 'numeric', month: 'numeric' })}<small>${n ? n + ' frei' : '–'}</small></button>`;
+      return `<button type="button" class="chip" data-d="${d}" aria-pressed="${d === selDay}" ${n ? '' : 'disabled'}>${U.dayLabel(d, { weekday: 'short', day: 'numeric', month: 'numeric' })}<small>${n ? n + ' frei' : closedDays.has(d) ? 'geschlossen' : '–'}</small></button>`;
     }).join('');
     renderTimes();
   }
@@ -190,6 +190,13 @@
     slots = data.map(r => { const d = new Date(r.starts_at); return { id: r.id, day: U.dayKey(d), time: U.timeStr(d), at: d.getTime() }; });
     renderDays();
   }
+  // Vom Inhaber gesperrte Tage: in der Tagesauswahl als „geschlossen“, heute auch oben im Hinweis
+  sb.from('closed_days').select('day').gte('day', U.dayKey(new Date())).then(({ data }) => {
+    if (!data || !data.length) return;
+    closedDays = new Set(data.map(r => r.day));
+    if (closedDays.has(U.dayKey(new Date()))) { $('openNow').classList.add('closed'); $('openNow').textContent = 'Heute geschlossen'; }
+    renderDays();
+  });
 
   $('form').addEventListener('submit', async e => {
     e.preventDefault();
